@@ -40,7 +40,9 @@ KNOWN = {
     "KalkulaatorV3M(2)": "02-sisend.phtml",
     "KalkulaatorV3M(diagramm)": "03-diagramm.phtml",
     "KalkulaatorV3M(3)": "04-tulemus.phtml",
-    "KalkulaatorV3-bottom": "05-bottom.phtml",
+    "KalkulaatorV3M(piir)": "05-piir.phtml",
+    "KalkulaatorV3-vahekaardid": "06-vahekaardid.phtml",
+    "KalkulaatorV3-bottom": "07-bottom.phtml",
 }
 
 NAME = r"(KalkulaatorV3(?:-[A-Za-z0-9]+|M\s*\([^)]*\)))"

@@ -1,0 +1,95 @@
+# Kodanikupalga kalkulaator: võitjate ja kaotajate piir (1. etapp)
+
+Haru `voitjate-kaotajate-piir`. Failid:
+
+- `media/calculator/ubiTaxCalcCompare.js`: uued osad **14** (piiri arvutus ja diagramm) ja **15** (tulemuse vahekaardid), üks rida `wageCalc()`-i lõpus (`renderThresholdChart(c)`)
+- `moodulid/osad/05-piir.phtml`: uus moodul `KalkulaatorV3M (piir)`
+- `moodulid/osad/06-vahekaardid.phtml`: uus moodul `KalkulaatorV3-vahekaardid`
+- `moodulid/osad/05-bottom.phtml` → `07-bottom.phtml` (ainult ümbernimetus, sisu sama); `sync.py` tunneb uusi nimesid
+- `moodulid/osad/01-top.phtml`: JS-i viide `?v=20261204`
+- `moodulid/kalkulaator-uus.phtml`: genereeritud (`sync.py join`)
+
+Diff: `piir.diff`.
+
+## Paigaldus Joomlas
+
+1. Vaheta `ubiTaxCalcCompare.js` ja uuenda päismoodulis (`KalkulaatorV3-top`) JS-i viide (`?v=20261204`).
+2. Lisa positsiooni `calc` kaks uut moodulit **tulemuste tabeli mooduli `KalkulaatorV3M (3)` järele**, selles järjekorras:
+   1. `KalkulaatorV3M (piir)` (`osad/05-piir.phtml`)
+   2. `KalkulaatorV3-vahekaardid` (`osad/06-vahekaardid.phtml`)
+3. Moodulite järjekord positsioonis: top → (2) → diagramm → (3) → piir → vahekaardid → bottom.
+
+Vahekaartide moodul tõstab lehe laadimisel mooduli (3) ja piiri mooduli sisu (kõik alates mooduli algusmarkerist kuni lõpumarkerini) oma kahele vahekaardile. Esimesena on avatud **tulemuste tabel**. Seega peavad moodulite algus- ja lõpukommentaarid lehele jõudma (nagu praegu). Kui neid mingil põhjusel pole, leitakse mooduli põhiplokk id järgi (`#household-note` → lähim `.result-container`; `#threshold-chart-module`).
+
+- Kui mooduli stiil (nt "card" koos pealkirjaga) jätab tühja ümbrise, peidetakse see. Mooduli pealkirja näitamine pole seega vajalik.
+- Kui piiri moodulit lehel pole, peidetakse vahekaartide riba ja tabel on näha nagu enne.
+- Ilma vahekaartide moodulita näitab piiri moodul end tavalise moodulina tabeli all.
+
+**Alternatiiv:** kui soovid, et Joomla paigutaks moodulid ise, pane (3) ja piiri moodul eraldi positsioonidesse ning vahekaartidele `{loadposition …}`. JS tunneb ära, et moodul on juba vahekaardil, ega tõsta seda.
+
+Vana HTML uue JS-iga töötab (ilma `#tc-chart`-ita ei tehta midagi; kontrollitud). Uued moodulid vajavad uut JS-i.
+
+## Mida diagramm näitab
+
+Iga leibkonnatüübi ja laste arvu kohta tulp: **brutopalk, millest allpool on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi.** Tulba lõpus on piir eurodes.
+
+| Leibkond | Kehtiv kord (lisaks lapsetoetusele ja lasterikka pere toetusele) |
+|---|---|
+| 2 vanemat, mõlemad töötavad | mõlemal sama palk (nagu kalkulaatori leibkonnas) |
+| 2 vanemat, töötab üks | mittetöötav vanem ei saa toetust; kodanikupalga korral saab täiskasvanu kodanikupalga |
+| Üksikvanem, üksikvanema staatusega | üksikvanema lapse toetus iga lapse kohta |
+| Üksikvanem, staatuseta | valikuga: elatisabi iga lapse kohta (siis silt "…, saab kehtivas süsteemis elatisabi") |
+| Üksik eestkostja | elatisabi mõlema vanema eest (2 ×) iga lapse kohta |
+
+- **Valikud mooduli sees** (muudavad ainult seda diagrammi): näidatavad leibkonnatüübid, elatisabi staatuseta üksikvanemale, laste arv 3–7 (vaikimisi kuni 4), piiri ühik (töötava täiskasvanu brutopalk / leibkonna brutopalk kokku).
+- **Jooned:** alampalk, mediaan ja keskmine (Fabriku lähteandmetest). Sinine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond selle palga juures võitja.
+- **Kalkulaatori leibkonna rida** on esile tõstetud (2 täiskasvanut → "2 vanemat, mõlemad töötavad"; 1 täiskasvanu ja lapsed → "Üksikvanem, staatuseta"). Diagrammi kohal on lause selle leibkonna kohta ("… saab kodanikupalgaga rohkem, kui töötaja brutopalk on alla X €. Valitud palk Y € jääb sellest allapoole: leibkond on võitja.").
+- "kaotab igal palgal" = piir 0 € (nt kui täiskasvanud pole sihtrühmas); "> 30 000 €" = võidab ka 30 000 € juures.
+- Kitsas paigutus (kast alla 520 px) on lühemate siltidega ja väiksema joonisega; vahetub `ResizeObserver`-iga.
+
+## Kuidas arvutatakse
+
+Arvutus järgib kalkulaatori valikuid: kodanikupalga summa (ka lapse eraldi summa), sihtrühmad, kärped (sh lisakärbete väli), maksumudel ja selle määr päisest (`#addedTax` / `#newFlatTax`), töötaja töötuskindlustus, kogumispension, maksuvaba tulu märkeruut ning aasta.
+
+Ühe töötaja neto brutopalga `W` juures (samad valemid mis `wageCalc()`-is brutopalga režiimis):
+
+- kehtiv: `W − töötuskindlustus − pension − tulumaks`, tulumaks = `(W·(1−ins) − maksuvaba) · tulumaksumäär`;
+- variant 1: kehtiv neto − `ühtekuuluvusmaks · W`;
+- variant 2: `W·(1−ins) − ühtlane tulumaks · W`.
+
+**Maksuvaba tulu** arvutatakse iga palga jaoks eraldi aastatulu `12·W` järgi (enne 2026. aastat maksuküür). Põhjus: kalkulaatoris täidab `revenueCalc()` välja `taxfree_sum` alati sisestatud palga järgi, seega selle välja väärtus kehtib ainult ühe palga juures.
+
+Lapsed:
+
+- lapsed on sihtrühmas: lapse kodanikupalk asendab lapsetoetuse, üksikvanema lapse toetuse ja elatisabi; lasterikka pere toetus säilib ainult siis, kui peretoetuste kärbe pole märgitud (sama reegel mis tabelis);
+- lapsed pole sihtrühmas: kõik laste toetused jäävad mõlemas süsteemis samaks.
+
+Piir otsitakse sammuga 50 € ja seejärel poolitusega (täpsus alla sendi).
+
+Uued tabelid JS-i 14. osas:
+
+- `SINGLE_PARENT_BENEFIT`: 2020–2022 19,18 €, alates 2023 80 €. 2026. aasta lisaeelarvesse tehti ettepanek tõsta see 100 eurole. Ma ei kontrollinud, kas see jõustus; kui jõustus, muuda vastava aasta rida.
+- `MAINTENANCE_SUPPORT_MAX` (elatisabi): kuni 2023 100 €, alates 2024 200 €.
+
+## Kuidas kontrollisin
+
+jsdom-test (päris JS ja päris moodulid 02–06 PHP-ga renderdatult, Fabriku andmed stubitud):
+
+| Kontroll | Tulemus |
+|---|---|
+| Piiril on kalkulaatori leibkonna "Netotulu kokku" = senine neto (2 täiskasvanut või 1 täiskasvanu, 0–5 last; aastad 2021, 2023, 2025, 2026; variant 1 ja 2; töötuskindlustus ja pension sees/väljas) | 144 juhtu, suurim vahe 0,02 € |
+| 30 € allpool piiri võidab, 30 € ülalpool kaotab | kõigil juhtudel |
+| Staatuse, elatisabi ja eestkostja nihe (variant 1) = `n · toetus / ühtekuuluvusmaks` | klapib (±0,5 €) |
+| "2 vanemat, töötab üks" = `(2·KdP + laste KdP − laste toetused) / ühtekuuluvusmaks` | klapib |
+| Lapsed sihtrühmast väljas: piir ei sõltu laste arvust | jah |
+| Suurperetoetus säilib → piir kasvab | jah |
+| Vahekaardid: sisu tõstetud, tabel avatud, vahetus, `aria-selected`, tühjad mooduli ümbrised peidetud | jah |
+| Vana HTML (ilma uute mooduliteta) | 0 JS viga |
+| SVG-s ja kirjelduses `NaN` / `undefined` | 0 |
+
+Visuaalselt kontrollitud Chromiumis laiustel 820 ja 390 px (2026. aasta lähteandmetega: 2 vanemat ja 2 last → piir 3224 €, staatuseta üksikvanem ja 2 last → 4701 €).
+
+## Teada märkused / järgmine etapp
+
+- Üksik eestkostja saab kehtivas süsteemis tegelikult ka eestkostetava toetust; seda mudelis praegu pole (ainult 2 × elatisabi, nagu kokku lepitud).
+- 2. etapp (plaanis): valikuline võrdlus kehtivaga, kus tulbad jagunevad kaheks (kehtiv / kodanikupalk), palgavalik (alampalk / mediaan / keskmine / oma summa / murdepunktidele liitmine-lahutamine), kättesaadav summa ja maksud, viirutus ja punane/roheline neto vahe.

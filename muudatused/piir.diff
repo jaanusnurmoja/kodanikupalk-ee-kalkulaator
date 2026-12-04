@@ -1,0 +1,939 @@
+diff --git a/media/calculator/ubiTaxCalcCompare.js b/media/calculator/ubiTaxCalcCompare.js
+index 5e351e9..0d83327 100644
+--- a/media/calculator/ubiTaxCalcCompare.js
++++ b/media/calculator/ubiTaxCalcCompare.js
+@@ -21,6 +21,9 @@
+  *      tegelik valik on mooduli (3) nuppudel name="taxscenario"; kutsutakse wageCalc()-ist)
+  *  13. Täiendavate kärbete kerimisväli diagrammi all (nooled muudavad Fabriku välja #all_value_eur_custom
+  *      100 mln € sammuga; näit loetakse väljalt; kutsutakse wageCalc()-ist)
++ *  14. Võitjate ja kaotajate piir: brutopalk, millest allpool leibkond kodanikupalgaga võidab, leibkonnatüübi
++ *      ja laste arvu järgi (moodul "KalkulaatorV3M (piir)"; kutsutakse wageCalc()-ist)
++ *  15. Tulemuse vahekaardid: tulemuste tabel ja piiri diagramm ühel alal (moodul "KalkulaatorV3-vahekaardid")
+  *
+  * HTML-i käsitlejad (onclick="outputCalc();..." jms) kutsuvad neid funktsioone
+  * nimepidi, seega kõik avalikud nimed on säilitatud.
+@@ -1673,6 +1676,8 @@ function wageCalc() {
+   syncTaxScenarioButtons();
+   // Täiendavate kärbete kerimisväli näitab Fabriku välja #all_value_eur_custom praegust väärtust. Vt 13. osa.
+   syncCutStepper();
++  // Võitjate ja kaotajate piiri diagramm (moodul "KalkulaatorV3M (piir)"); ainult loeb c-d. Vt 14. osa.
++  renderThresholdChart(c);
+ }
+ 
+ 
+@@ -2808,3 +2813,733 @@ function initializeCalculator() {
+   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncCutStepper);
+   else syncCutStepper();
+ })();
++
++
++/* ---------------------------------------------------------------------------
++ * 14. VÕITJATE JA KAOTAJATE PIIR
++ *     (moodul "KalkulaatorV3M (piir)" failis osad/05-piir.phtml; kutsutakse wageCalc()-ist)
++ *
++ *   Piir on brutopalk, mille juures leibkonna netotulu on kodanikupalgaga sama suur kui kehtiva (valitud aasta)
++ *   korra järgi. Allpool piiri on leibkond võitja, ülalpool kaotaja. Tulp näitab piiri iga leibkonnatüübi ja
++ *   laste arvu kohta (vaikimisi 0/1–4 last).
++ *
++ *   Leibkonnatüübid (TYPES):
++ *     both     - 2 vanemat, mõlemad töötavad (mõlemal sama brutopalk, nagu kalkulaatori leibkonnas)
++ *     one      - 2 vanemat, töötab üks; mittetöötav vanem ei saa kehtivas süsteemis mingit toetust,
++ *                kodanikupalga korral saab ta täiskasvanu kodanikupalga
++ *     status   - üksikvanem, üksikvanema staatusega: kehtivas süsteemis lisaks üksikvanema lapse toetus
++ *                (SINGLE_PARENT_BENEFIT) iga lapse kohta
++ *     nostatus - üksikvanem, staatuseta; valikuga (#tc-alimony) saab kehtivas süsteemis elatisabi
++ *                (MAINTENANCE_SUPPORT_MAX) iga lapse kohta
++ *     guardian - üksik eestkostja: kehtivas süsteemis elatisabi mõlema vanema eest (2 x) iga lapse kohta
++ *
++ *   Arvutus kasutab samu reegleid mis wageCalc() ühe täiskasvanu kohta (brutopalga sisendirežiim):
++ *     - töötaja töötuskindlustus ja kogumispension (märkeruudud ui2_x, pension_x),
++ *     - maksuvaba tulu (taxfree_x) iga palga juures aastatulu järgi, k.a maksuküür enne 2026,
++ *     - variant 1: neto = senine neto - ühtekuuluvusmaks (addedTax % kogu brutopalgast),
++ *       variant 2: neto = bruto - töötuskindlustus - pension - ühtlane tulumaks (newFlatTax %),
++ *     - kodanikupalk täiskasvanule (0, kui täiskasvanud pole sihtrühmas) ja lapsele (eraldi summa või põhisumma),
++ *     - lapsed pole sihtrühmas: kõik senised laste toetused jäävad mõlemas süsteemis samaks,
++ *     - lapsed on sihtrühmas: lapse kodanikupalk asendab lapsetoetuse, üksikvanema lapse toetuse ja elatisabi;
++ *       suurperetoetus säilib ainult siis, kui peretoetuste kärbe pole märgitud (isLargeFamilyBenefitKept).
++ *   Maksumäärad tulevad päisest (#addedTax, #newFlatTax) ehk järgivad kodanikupalga summat, sihtrühmi ja kärpeid.
++ *
++ *   Seos arvutusega: wageCalc() kutsub renderThresholdChart(c) pärast applyHousehold()-i. See ainult loeb c-d ja
++ *   lehe välju (ühtegi arvutuse välja ei kirjutata). Ilma moodulita (#tc-chart puudub) ei tehta midagi.
++ *   Mooduli valikud (leibkonnatüübid, elatisabi, laste arv, ühik) joonistavad uuesti viimase arvutuse põhjal.
++ *
++ *   Uue aasta lisamiseks: SINGLE_PARENT_BENEFIT ja MAINTENANCE_SUPPORT_MAX (+ CHILD_BENEFITS, vt 3. osa).
++ * ------------------------------------------------------------------------- */
++
++/*
++  Üksikvanema lapse toetus, eurot kuus lapse kohta (perehüvitiste seadus; makstakse, kui lapse sünniaktis pole
++  isa andmeid või vanem on tagaotsitav). 2023. aastast 80 € (varem 19,18 €). 2026. aasta lisaeelarvesse tehti
++  ettepanek tõsta see 100 eurole; kui see jõustub, muuda siin vastava aasta summa.
++*/
++var SINGLE_PARENT_BENEFIT = {
++  2020: 19.18,
++  2021: 19.18,
++  2022: 19.18,
++  2023: 80,
++  2024: 80,
++  2025: 80,
++  2026: 80,
++  2027: 80,
++};
++
++// Elatisabi maksimummäär, eurot kuus lapse kohta (2024. aastast 200 €, varem 100 €)
++var MAINTENANCE_SUPPORT_MAX = {
++  2020: 100,
++  2021: 100,
++  2022: 100,
++  2023: 100,
++  2024: 200,
++  2025: 200,
++  2026: 200,
++  2027: 200,
++};
++
++(function () {
++  "use strict";
++
++  var MAX_WAGE = 30000; // € kuus töötaja kohta; kõrgemat piiri ei otsita (tulbal "> 30 000 €")
++  var SCAN_STEP = 50; // esimese märgivahetuse otsimise samm, seejärel poolitus
++
++  // label: lai paigutus ja kirjeldused; short: kitsas paigutus
++  var TYPES = [
++    { id: "both", label: "2 vanemat, mõlemad töötavad", short: "2 vanemat, mõlemad tööl", adults: 2, earners: 2, minKids: 0, color: "#31869B" },
++    { id: "one", label: "2 vanemat, töötab üks", short: "2 vanemat, tööl üks", adults: 2, earners: 1, minKids: 0, color: "#4F6D88" },
++    { id: "status", label: "Üksikvanem, üksikvanema staatusega", short: "Üksikvanem, staatusega", adults: 1, earners: 1, minKids: 1, singleParent: true, color: "#E46C0A" },
++    {
++      id: "nostatus", label: "Üksikvanem, staatuseta", short: "Üksikvanem, staatuseta",
++      labelAlimony: "Üksikvanem, staatuseta, saab kehtivas süsteemis elatisabi", shortAlimony: "Üksikvanem, staatuseta + elatisabi",
++      adults: 1, earners: 1, minKids: 1, alimonyOption: true, color: "#8064A2",
++    },
++    { id: "guardian", label: "Üksik eestkostja (kehtivas süsteemis elatisabi mõlema vanema eest)", short: "Üksik eestkostja (2 × elatisabi)", adults: 1, earners: 1, minKids: 1, alimonyTimes: 2, color: "#9C7A00" },
++  ];
++
++  var LAYOUTS = {
++    wide: { name: "wide", width: 680, x0: 150, right: 96, rowH: 20, barH: 13, headH: 26, fLabel: 12.5, fHead: 13.5, fSmall: 11.5 },
++    compact: { name: "compact", width: 380, x0: 66, right: 78, rowH: 22, barH: 14, headH: 26, fLabel: 12, fHead: 13, fSmall: 11 },
++  };
++  var WIDE_MIN_PX = 520;
++  var ACCENT = "#1f4e79";
++  var LOSE = "#b3261e";
++
++  var lastParams = null;
++  var lastSignature = "";
++  var lastLayout = "wide";
++  var bound = false;
++  var observer = null;
++
++  /* ----- väikesed abifunktsioonid ----- */
++  function el(id) {
++    return document.getElementById(id);
++  }
++
++  function num(v) {
++    v = parseFloat(v);
++    return isFinite(v) ? v : NaN;
++  }
++
++  function baseNumber(key) {
++    var e = el("ubi_model_base_data___" + key);
++    return e === null ? NaN : num(e.innerHTML.replace(/<[^>]*>/g, "").replace(/\s/g, "").replace(",", "."));
++  }
++
++  function esc(s) {
++    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
++  }
++
++  // Täisarv tuhandete eraldajaga: 2 092
++  function fmt(v) {
++    return Math.round(v).toLocaleString("et-EE").replace(/[   ]/g, " ");
++  }
++
++  function eurText(v) {
++    return fmt(v) + " €";
++  }
++
++  // Summa kahe komakohaga, kui see pole täisarv: 19,18 / 80
++  function plainAmount(v) {
++    return (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, "").replace(".", ",");
++  }
++
++  function percentText(v) {
++    return isFinite(v) ? (v * 100).toFixed(2).replace(".", ",") + "%" : "–";
++  }
++
++  function scenarioValue() {
++    var radios = getTaxScenarios();
++    for (var i = 0; i < radios.length; i++) {
++      if (radios[i].checked === true) return Number(radios[i].value);
++    }
++    return 1;
++  }
++
++  /* ----- PARAMEETRID: loetakse arvutuse kontekstist c ja lehelt ----- */
++  function readParams(c) {
++    var gross = num(el("grosswage") !== null ? el("grosswage").value : NaN);
++    return {
++      year: Number(c.year),
++      scenario: scenarioValue(),
++      a: num(c.addedTax) / 100,
++      f: num(c.newFlatTax) / 100,
++      itr: c.itr,
++      ins: (Number(c.uip2) || 0) + (Number(c.fp1) || 0),
++      uiOn: Number(c.uip2) > 0,
++      pensionOn: Number(c.fp1) > 0,
++      taxfreeX: c.taxfreeX === true,
++      tfYear: c.tfYearDefault,
++      ubiNominal: Number(c.ubiPerMonth) || 0,
++      ubiAdult: Number(c.ubiAdult) || 0,
++      adultsTargeted: isAdultGroupTargeted(),
++      childUbiOn: isChildGroupTargeted(),
++      childUbiEach: Number(getChildUbiMonthly(c.ubiPerMonth)) || 0,
++      childSeparate: isChildUbiSeparate(),
++      largeKept: isLargeFamilyBenefitKept(),
++      hhAdults: c.hh.adults,
++      hhChildren: c.hh.children,
++      wage: gross / (c.nper || 1), // kalkulaatori senise korra brutopalk kuus ühe täiskasvanu kohta
++      refs: [
++        { key: "min", label: "alampalk", v: baseNumber("min_wage_ro") },
++        { key: "median", label: "mediaan", v: baseNumber("median_gross_wage_ro") },
++        { key: "avg", label: "keskmine", v: baseNumber("avg_gross_wage_ro") },
++      ].filter(function (r) {
++        return r.v > 0;
++      }),
++    };
++  }
++
++  function readSettings() {
++    var show = {};
++    TYPES.forEach(function (t) {
++      var cb = document.querySelector('input[name="tc_type"][value="' + t.id + '"]');
++      show[t.id] = cb === null ? true : cb.checked === true;
++    });
++    var alimony = el("tc-alimony");
++    var maxKids = el("tc-maxkids");
++    var unit = el("tc-unit");
++    var mk = maxKids === null ? 4 : parseInt(maxKids.value, 10);
++    return {
++      show: show,
++      alimony: alimony !== null && alimony.checked === true,
++      maxKids: mk >= 1 && mk <= 9 ? mk : 4,
++      household: unit !== null && unit.value === "household",
++    };
++  }
++
++  /* ----- ARVUTUS ühe töötaja kohta (kuus) ----- */
++
++  /*
++    Maksuvaba tulu kuus brutopalga W juures, aastatulu 12 * W järgi (sama valem mis calcTaxFreeSumFromRevenue ja
++    calcTaxFreeMinimum). Kalkulaatoris täidab revenueCalc() välja taxfree_sum alati sisestatud palga järgi (F1/F2 on
++    lukus), seega ei saa siin kasutada selle välja väärtust: piiri otsimisel muutub palk ja koos sellega maksuvaba tulu
++    (enne 2026. aastat maksuküür). Madala palga juures piirab kalkulaator maksuvaba tulu maksustatava tuluga; see ei muuda
++    tulumaksu (0 mõlemal juhul), seepärast seda siin eraldi ei tehta.
++  */
++  function taxFree(p, W) {
++    if (!p.taxfreeX) return 0;
++    if (p.year >= 2026) return p.tfYear / 12;
++    var annual = 12 * W;
++    if (annual > 25200) return 0;
++    if (annual < 14400) return p.tfYear / 12;
++    return (p.tfYear - (p.tfYear * (annual - 14400)) / 10800) / 12;
++  }
++
++  // Tulumaks (vt incomeTaxOn): 0, kui palk jääb maksuvabast osast (koos töötaja kindlustusmaksetega) alla
++  function incomeTax(p, W) {
++    var tf = taxFree(p, W);
++    if (W < tf + W * p.ins) return 0;
++    return (W * (1 - p.ins) - tf) * p.itr;
++  }
++
++  function netCurrent(p, W) {
++    return W * (1 - p.ins) - incomeTax(p, W);
++  }
++
++  // Tööandjalt kättesaadav neto kodanikupalga korral (ilma kodanikupalgata)
++  function netUbiWork(p, W) {
++    if (p.scenario === 2) return W * (1 - p.ins) - p.f * W;
++    return netCurrent(p, W) - p.a * W;
++  }
++
++  // Laste raha kuus kehtivas süsteemis ja kodanikupalga korral
++  function childMoney(p, t, n, s) {
++    if (!(n > 0)) return { current: 0, ubi: 0, singleParent: 0, alimony: 0 };
++    var b = getChildBenefits(p.year, n);
++    var singleParent = t.singleParent ? n * (SINGLE_PARENT_BENEFIT[p.year] || 0) : 0;
++    var times = t.alimonyTimes || (t.alimonyOption && s.alimony ? 1 : 0);
++    var alimony = n * times * (MAINTENANCE_SUPPORT_MAX[p.year] || 0);
++    var current = b.total + singleParent + alimony;
++    var ubi = p.childUbiOn ? n * p.childUbiEach + (p.largeKept ? b.largeFamily : 0) : current;
++    return { current: current, ubi: ubi, singleParent: singleParent, alimony: alimony };
++  }
++
++  // Leibkonna neto vahe (kodanikupalgaga miinus kehtiv), kui iga töötav täiskasvanu teenib brutopalka W
++  function difference(p, t, n, s, W) {
++    var kids = childMoney(p, t, n, s);
++    return t.earners * (netUbiWork(p, W) - netCurrent(p, W)) + t.adults * p.ubiAdult + kids.ubi - kids.current;
++  }
++
++  /*
++    Piir töötaja brutopalgana: 0 = kaotab igal palgal, Infinity = võidab ka MAX_WAGE juures.
++    Vahe kahaneb palga kasvades (variant 1: -a * W; variant 2: ühtlane tulumaks ületab senise tulumaksu),
++    ent igaks juhuks otsitakse esimene märgivahetus sammuga ja alles siis poolitatakse.
++  */
++  function threshold(p, t, n, s) {
++    var d0 = difference(p, t, n, s, 0);
++    if (!isFinite(d0)) return NaN;
++    if (!(d0 > 0)) return 0;
++    for (var W = SCAN_STEP; W <= MAX_WAGE; W += SCAN_STEP) {
++      if (difference(p, t, n, s, W) <= 0) {
++        var lo = W - SCAN_STEP;
++        var hi = W;
++        for (var i = 0; i < 40; i++) {
++          var mid = (lo + hi) / 2;
++          if (difference(p, t, n, s, mid) > 0) lo = mid;
++          else hi = mid;
++        }
++        return lo;
++      }
++    }
++    return Infinity;
++  }
++
++  /* ----- MUDEL ----- */
++  function typeLabel(t, s, compact) {
++    if (t.alimonyOption && s.alimony) return compact ? t.shortAlimony : t.labelAlimony;
++    return compact ? t.short : t.label;
++  }
++
++  // Kalkulaatori leibkonnale vastav tüüp (1 täiskasvanu ja lapsed = üksikvanem staatuseta)
++  function calculatorType(p) {
++    if (p.hhAdults === 2) return TYPES[0];
++    if (p.hhChildren > 0) return TYPES[3];
++    return { id: "single", adults: 1, earners: 1, minKids: 0 };
++  }
++
++  function buildModel(p, s) {
++    var groups = [];
++    TYPES.forEach(function (t) {
++      if (!s.show[t.id]) return;
++      var rows = [];
++      for (var n = t.minKids; n <= s.maxKids; n++) {
++        var w = threshold(p, t, n, s);
++        rows.push({ n: n, perEarner: w, v: s.household && isFinite(w) ? w * t.earners : w });
++      }
++      groups.push({ t: t, rows: rows });
++    });
++    var mine = calculatorType(p);
++    var mineWage = threshold(p, mine, p.hhChildren, s);
++    var wageLine = s.household ? p.wage * p.hhAdults : p.wage;
++    return { p: p, s: s, groups: groups, mine: mine, mineWage: mineWage, wageLine: wageLine };
++  }
++
++  /* ----- JOONIS (SVG) ----- */
++  function niceStep(max) {
++    var raw = max / 5;
++    var pow = Math.pow(10, Math.floor(Math.log10(raw)));
++    var steps = [1, 2, 2.5, 5, 10];
++    for (var i = 0; i < steps.length; i++) if (steps[i] * pow >= raw) return steps[i] * pow;
++    return 10 * pow;
++  }
++
++  function text(x, y, s, o) {
++    o = o || {};
++    return (
++      '<text x="' + x + '" y="' + y + '" font-size="' + (o.size || 12) + '" text-anchor="' + (o.anchor || "start") + '" fill="' +
++      (o.color || "#1f1f1f") + '"' + (o.bold ? ' font-weight="700"' : "") +
++      (o.halo ? ' stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"' : "") + ">" + esc(s) + "</text>"
++    );
++  }
++
++  function line(x1, y1, x2, y2, color, dash, width) {
++    return (
++      '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + color + '" stroke-width="' + (width || 1) + '"' +
++      (dash ? ' stroke-dasharray="' + dash + '"' : "") + "/>"
++    );
++  }
++
++  function kidsLabel(n) {
++    return n === 0 ? "lasteta" : n === 1 ? "1 laps" : n + " last";
++  }
++
++  function buildSvg(m, L) {
++    var compact = L.name === "compact";
++    var p = m.p;
++    var s = m.s;
++    var refs = p.refs.slice();
++    if (s.household && refs.length) {
++      var avg = refs.filter(function (r) { return r.key === "avg"; })[0];
++      if (avg) refs.push({ key: "avg2", label: "2 × keskmine", v: 2 * avg.v });
++    }
++    var showWage = m.wageLine > 0 && isFinite(m.wageLine);
++    var finite = [];
++    m.groups.forEach(function (g) {
++      g.rows.forEach(function (r) { if (isFinite(r.v)) finite.push(r.v); });
++    });
++    var maxV = Math.max.apply(null, finite.concat(refs.map(function (r) { return r.v; })).concat(showWage ? [m.wageLine] : [1000]));
++    var step = niceStep(maxV * 1.05);
++    var axisMax = Math.ceil((maxV * 1.05) / step) * step;
++    var x0 = L.x0;
++    var x1 = L.width - L.right;
++    var sc = function (v) { return x0 + (Math.min(Math.max(v, 0), axisMax) / axisMax) * (x1 - x0); };
++
++    var labelRows = refs.length + (showWage ? 1 : 0);
++    var top = 8 + labelRows * 13 + 4;
++    var y = top;
++    var body = "";
++    var heads = ""; // rühmade pealkirjad joonistatakse viimasena (valge servaga üle joonte)
++    var mineKey = m.mine.id + ":" + p.hhChildren;
++
++    m.groups.forEach(function (g) {
++      y += 6;
++      heads += '<rect x="2" y="' + (y + 4) + '" width="11" height="11" rx="2" fill="' + g.t.color + '"/>';
++      heads += text(19, y + 14, typeLabel(g.t, s, compact), { size: L.fHead, bold: true, halo: true });
++      y += L.headH - 6;
++      g.rows.forEach(function (r) {
++        var isMine = g.t.id + ":" + r.n === mineKey;
++        if (isMine) body += '<rect x="0" y="' + (y - 3) + '" width="' + L.width + '" height="' + L.rowH + '" fill="#e8f0f8"/>';
++        body += text(x0 - 8, y + L.barH - 2, kidsLabel(r.n), { size: L.fLabel, anchor: "end", bold: isMine });
++        body += '<rect x="' + x0 + '" y="' + y + '" width="' + (x1 - x0) + '" height="' + L.barH + '" rx="2" fill="#eef1f4"/>';
++        var valueText;
++        var valueColor = "#1f1f1f";
++        if (!isFinite(r.v) && !(r.v === Infinity)) {
++          valueText = "–";
++        } else if (r.v === 0) {
++          valueText = compact ? "kaotab" : "kaotab igal palgal";
++          valueColor = LOSE;
++        } else {
++          var end = sc(r.v);
++          var tip = typeLabel(g.t, s, false) + ", " + kidsLabel(r.n) + ": võidab kuni " +
++            (r.v === Infinity ? "üle " + eurText(MAX_WAGE) : eurText(r.v)) +
++            (s.household ? " (leibkonna brutopalk)" : " (töötaja brutopalk)");
++          body += '<rect x="' + x0 + '" y="' + y + '" width="' + (end - x0).toFixed(1) + '" height="' + L.barH + '" rx="2" fill="' + g.t.color +
++            '"><title>' + esc(tip) + "</title></rect>";
++          valueText = r.v === Infinity ? "> " + eurText(s.household ? MAX_WAGE * g.t.earners : MAX_WAGE) : eurText(r.v);
++        }
++        body += text(x1 + 8, y + L.barH - 2, valueText, { size: L.fLabel, color: valueColor, bold: isMine });
++        y += L.rowH;
++      });
++    });
++    var bottom = y + 2;
++
++    var grid = "";
++    for (var v = 0; v <= axisMax + 0.5; v += step) {
++      var gx = sc(v).toFixed(1);
++      grid += line(gx, top, gx, bottom, "#e3e6ea");
++      grid += text(gx, bottom + 14, fmt(v), { size: L.fSmall, anchor: "middle", color: "#595959" });
++    }
++    var marks = "";
++    var markLabels = "";
++    var row = 0;
++    refs.forEach(function (r) {
++      var rx = sc(r.v).toFixed(1);
++      var ly = 8 + (row + 1) * 13 - 2;
++      marks += line(rx, ly + 3, rx, bottom, "#8a8a8a", "3 3");
++      markLabels += text(rx, ly, r.label + " " + fmt(r.v), { size: L.fSmall, anchor: anchorFor(rx, L), color: "#595959", halo: true });
++      row++;
++    });
++    if (showWage) {
++      var wx = sc(m.wageLine).toFixed(1);
++      var wy = 8 + (row + 1) * 13 - 2;
++      marks += line(wx, wy + 3, wx, bottom, ACCENT, "", 1.5);
++      markLabels += text(wx, wy, "kalkulaatori palk " + fmt(m.wageLine), { size: L.fSmall, anchor: anchorFor(wx, L), color: ACCENT, bold: true, halo: true });
++    }
++    var axisTitle = s.household ? "leibkonna brutopalk kokku, € kuus" : "brutopalk töötava täiskasvanu kohta, € kuus";
++    var foot = text((x0 + x1) / 2, bottom + 31, axisTitle, { size: L.fSmall, anchor: "middle", color: "#595959" });
++    var height = bottom + 40;
++    var aria = "Brutopalk, millest allpool on leibkond kodanikupalgaga võitja, leibkonnatüübi ja laste arvu järgi";
++    return (
++      '<svg class="tc-svg" viewBox="0 0 ' + L.width + " " + height + '" role="img" aria-label="' + esc(aria) + '" xmlns="http://www.w3.org/2000/svg">' +
++      grid + body + marks + heads + markLabels + foot + "</svg>"
++    );
++  }
++
++  // Sildi joondus, et see ei läheks joonise servast välja
++  function anchorFor(x, L) {
++    x = Number(x);
++    if (x < L.x0 + 50) return "start";
++    if (x > L.width - 60) return "end";
++    return "middle";
++  }
++
++  /* ----- TEKSTID ----- */
++  function summarySentence(m) {
++    var p = m.p;
++    var w = m.mineWage;
++    var who = p.hhAdults === 2 ? "2 töötavat vanemat" : p.hhChildren > 0 ? "üksikvanem" : "üks täiskasvanu";
++    var kids = p.hhChildren > 0 ? ", " + kidsLabel(p.hhChildren) : "";
++    var start = "Kalkulaatori leibkond (" + who + kids + ")";
++    if (!isFinite(w) && w !== Infinity) return { text: "", cls: "" };
++    if (w === 0) return { text: start + " saab kodanikupalgaga igal palgal vähem kui kehtiva korra järgi.", cls: "is-less" };
++    if (w === Infinity) return { text: start + " saab kodanikupalgaga rohkem igal palgal kuni " + eurText(MAX_WAGE) + " töötaja kohta.", cls: "is-more" };
++    var t = start + " saab kodanikupalgaga rohkem, kui töötaja brutopalk on alla " + eurText(w) + ".";
++    if (!(p.wage >= 0)) return { text: t, cls: "" };
++    var wins = p.wage < w;
++    t += " Valitud palk " + eurText(p.wage) + (wins ? " jääb sellest allapoole: leibkond on võitja." : " on sellest kõrgem: leibkond on kaotaja.");
++    return { text: t, cls: wins ? "is-more" : "is-less" };
++  }
++
++  function describe(m) {
++    var p = m.p;
++    var s = m.s;
++    var parts = [];
++    var model = "Aasta " + p.year + ". Kodanikupalk " + plainAmount(p.ubiNominal) + " €";
++    if (p.childSeparate) model += " (laps " + plainAmount(p.childUbiEach) + " €)";
++    model += p.scenario === 2
++      ? "; ühtlane tulumaks " + percentText(p.f) + " kogu brutotulult."
++      : "; ühtekuuluvusmaks " + percentText(p.a) + " kogu brutotulult, tulumaks endisel kujul.";
++    parts.push(model);
++    parts.push(
++      "Tulp näitab brutopalka" + (s.household ? " (leibkonna kõigi töötajate palk kokku)" : " töötava täiskasvanu kohta") +
++        ", millest allpool on leibkonna netotulu kodanikupalgaga suurem kui kehtiva korra järgi. " +
++        "Kahe töötava vanemaga peres on mõlemal sama palk. Mittetöötav vanem kehtivas süsteemis toetust ei saa, kodanikupalga korral saab ta täiskasvanu kodanikupalga."
++    );
++    var b = CHILD_BENEFITS[p.year];
++    var current = "Kehtiv kord " + p.year + ": ";
++    if (b) current += "lapsetoetus " + plainAmount(b.child12) + " € (3. lapsest " + plainAmount(b.child3plus) + " €), lasterikka pere toetus " +
++      plainAmount(b.large3to6) + " € (7+ last " + plainAmount(b.large7plus) + " €), ";
++    current += "üksikvanema lapse toetus " + plainAmount(SINGLE_PARENT_BENEFIT[p.year] || 0) + " € ja elatisabi kuni " +
++      plainAmount(MAINTENANCE_SUPPORT_MAX[p.year] || 0) + " € lapse kohta (eestkostjal kahe vanema eest).";
++    parts.push(current);
++    if (!p.childUbiOn) {
++      parts.push("Lapsed pole kodanikupalga sihtrühmas: laste toetused jäävad mõlemas süsteemis samaks, vahe tuleb ainult täiskasvanute kodanikupalgast ja maksudest.");
++    } else {
++      parts.push(
++        "Kodanikupalga korral asendab lapse kodanikupalk lapsetoetuse, üksikvanema lapse toetuse ja elatisabi; lasterikka pere toetus " +
++          (p.largeKept ? "säilib (peretoetuste kärbe pole märgitud)." : "kaob (peretoetuste kärbe on märgitud).")
++      );
++    }
++    if (!p.adultsTargeted) parts.push("Täiskasvanud pole kodanikupalga sihtrühmas: täiskasvanu kodanikupalk on 0 €.");
++    var extras = [];
++    extras.push(p.uiOn ? "töötaja töötuskindlustus arvestatud" : "töötaja töötuskindlustus arvestamata");
++    extras.push(p.pensionOn ? "kogumispension arvestatud" : "kogumispension arvestamata");
++    extras.push(!p.taxfreeX ? "maksuvaba tulu arvestamata" : p.year >= 2026 ? "maksuvaba tulu " + plainAmount(p.tfYear / 12) + " € kuus" : "maksuvaba tulu aastatulu järgi (maksuküür)");
++    parts.push("Arvutuse eeldused kalkulaatori valikute järgi: " + extras.join(", ") + ".");
++    return parts.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("");
++  }
++
++  /* ----- JOONISTAMINE ----- */
++  function layoutFor(box) {
++    var w = box.clientWidth;
++    if (!(w > 0)) return LAYOUTS[lastLayout]; // peidetud vahekaardil: jäta eelmine paigutus
++    lastLayout = w >= WIDE_MIN_PX ? "wide" : "compact";
++    return LAYOUTS[lastLayout];
++  }
++
++  function syncTypeLabels(s) {
++    TYPES.forEach(function (t) {
++      var span = document.querySelector('[data-tc-type-label="' + t.id + '"]');
++      if (span !== null) span.textContent = typeLabel(t, s, false);
++    });
++  }
++
++  function draw(force) {
++    var box = el("tc-chart");
++    if (box === null || lastParams === null) return;
++    var s = readSettings();
++    syncTypeLabels(s);
++    var L = layoutFor(box);
++    var signature = JSON.stringify([lastParams, s, L.name]);
++    if (!force && signature === lastSignature) return;
++    lastSignature = signature;
++    var p = lastParams;
++    var desc = el("tc-desc");
++    var summary = el("tc-summary");
++    if (!(isFinite(p.a) && isFinite(p.f) && isFinite(p.itr))) {
++      box.innerHTML = '<p class="tc-empty">Maksumäärad pole veel arvutatud.</p>';
++      if (desc !== null) desc.innerHTML = "";
++      if (summary !== null) setHidden(summary, true);
++      return;
++    }
++    var m = buildModel(p, s);
++    box.innerHTML = m.groups.length ? buildSvg(m, L) : '<p class="tc-empty">Vali vähemalt üks leibkonnatüüp.</p>';
++    if (desc !== null) desc.innerHTML = describe(m);
++    if (summary !== null) {
++      var sent = summarySentence(m);
++      summary.textContent = sent.text;
++      summary.className = "tc-summary " + sent.cls + (sent.text ? "" : " d-none");
++    }
++  }
++
++  function bind() {
++    if (bound) return;
++    var root = el("threshold-chart-module");
++    if (root === null) return;
++    bound = true;
++    root.addEventListener("change", function (e) {
++      if (e.target && e.target.closest && e.target.closest(".tc-controls")) draw(false);
++    });
++    var box = el("tc-chart");
++    if (typeof ResizeObserver === "function" && box !== null) {
++      observer = new ResizeObserver(function () {
++        var before = lastLayout;
++        var L = layoutFor(box);
++        if (L.name !== before) draw(false);
++      });
++      observer.observe(box);
++    }
++  }
++
++  // Kutsutakse wageCalc()-ist pärast applyHousehold()-i
++  function renderThresholdChart(c) {
++    if (el("tc-chart") === null) return;
++    bind();
++    try {
++      lastParams = readParams(c);
++    } catch (e) {
++      lastParams = null; // vana HTML (nt mõni väli puudub): ära lõhu ülejäänud arvutust
++      return;
++    }
++    draw(false);
++  }
++
++  // Vahekaardi avamisel (15. osa): joonista uuesti õige laiusega
++  function refreshThresholdChart() {
++    draw(false);
++  }
++
++  window.renderThresholdChart = renderThresholdChart;
++  window.refreshThresholdChart = refreshThresholdChart;
++  // Testimiseks ja konsoolis kontrollimiseks: piir ühe leibkonna kohta viimase arvutuse parameetritega
++  window.thresholdFor = function (typeId, children, options) {
++    if (lastParams === null) return NaN;
++    var t = TYPES.filter(function (x) { return x.id === typeId; })[0];
++    if (!t) return NaN;
++    var s = readSettings();
++    if (options && options.alimony !== undefined) s.alimony = options.alimony;
++    return threshold(lastParams, t, children, s);
++  };
++})();
++
++
++/* ---------------------------------------------------------------------------
++ * 15. TULEMUSE VAHEKAARDID (moodul "KalkulaatorV3-vahekaardid" failis osad/06-vahekaardid.phtml)
++ *
++ *   Vahekaartide moodul on positsioonis tulemuste tabeli mooduli "KalkulaatorV3M (3)" ja piiri mooduli
++ *   "KalkulaatorV3M (piir)" järel. initResultTabs() tõstab mõlema mooduli sisu (kõik sõlmed alates mooduli
++ *   algusmarkerist kuni lõpumarkerini, k.a markerid) oma vahekaardile. Esimesena on avatud tulemuste tabel.
++ *   Kui markerit pole (nt toimetaja eemaldas kommentaarid), otsitakse mooduli põhielement data-fallback
++ *   id järgi (selle lähim .result-container). Kui mooduli sisu juba on vahekaardil (nt {loadposition} paigutas
++ *   mooduli sinna), ei tõsteta midagi. Leidmata mooduli vahekaart peidetakse; kui alles jääb üks, peidetakse riba.
++ *   Tühjaks jäänud mooduli ümbris (Joomla mooduli stiil, nt .card koos pealkirjaga) peidetakse.
++ *   Vahekaardi vahetamisel saadetakse aknale "resize" (Google Charts joonistab sektordiagrammid uuesti) ja
++ *   piiri diagramm joonistatakse õige laiusega.
++ * ------------------------------------------------------------------------- */
++(function () {
++  "use strict";
++
++  function key(s) {
++    return String(s).replace(/\s+/g, "");
++  }
++
++  // Mooduli algus- ja lõpumarker (HTML-kommentaarid) dokumendis
++  function findMarkers(name) {
++    var want = key(name);
++    var start = null;
++    var end = null;
++    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT, null);
++    var node;
++    while ((node = walker.nextNode())) {
++      var k = key(node.data);
++      if (start === null && k === want) start = node;
++      else if (start !== null && k === "Lõpp:" + want) {
++        end = node;
++        break;
++      }
++    }
++    return start !== null && end !== null && start.parentNode === end.parentNode ? { start: start, end: end } : null;
++  }
++
++  function isBlank(elm) {
++    for (var c = elm.firstChild; c !== null; c = c.nextSibling) {
++      if (c.nodeType === 1 && !/^H[1-6]$/.test(c.nodeName) && !isBlank(c)) return false;
++      if (c.nodeType === 3 && c.data.trim() !== "") return false;
++    }
++    return true;
++  }
++
++  // Peidab tühjaks jäänud mooduli ümbrise (kuni 3 taset), kuid mitte vahekaartide moodulit ennast
++  function hideEmptyHost(host, root) {
++    var hide = null;
++    for (var i = 0; i < 3 && host !== null && host !== document.body; i++) {
++      if (host.contains(root) || !isBlank(host)) break;
++      hide = host;
++      host = host.parentElement;
++    }
++    if (hide !== null) hide.style.display = "none";
++  }
++
++  function fillPane(pane, root) {
++    var name = pane.getAttribute("data-module");
++    var markers = name ? findMarkers(name) : null;
++    if (markers !== null && pane.contains(markers.start)) return true; // juba vahekaardil
++    var host = null;
++    if (markers !== null) {
++      host = markers.start.parentElement;
++      var nodes = [];
++      for (var n = markers.start; n !== null; n = n.nextSibling) {
++        nodes.push(n);
++        if (n === markers.end) break;
++      }
++      nodes.forEach(function (x) { pane.appendChild(x); });
++    } else {
++      var id = pane.getAttribute("data-fallback");
++      var inner = id ? document.getElementById(id) : null;
++      if (inner === null) return false;
++      var block = inner.closest(".result-container") || inner;
++      if (pane.contains(block)) return true;
++      host = block.parentElement;
++      pane.appendChild(block);
++    }
++    if (host !== null) hideEmptyHost(host, root);
++    return true;
++  }
++
++  function initResultTabs(rootId) {
++    var root = document.getElementById(rootId);
++    if (root === null) return;
++    var tabs = Array.prototype.slice.call(root.querySelectorAll("[data-result-tab]"));
++    var available = [];
++    tabs.forEach(function (tab) {
++      var pane = document.getElementById(tab.getAttribute("aria-controls"));
++      var ok = pane !== null && fillPane(pane, root);
++      if (ok) available.push(tab);
++      else {
++        tab.hidden = true;
++        if (pane !== null) pane.hidden = true;
++      }
++    });
++    var nav = root.querySelector(".result-tabs-nav");
++    if (nav !== null && available.length < 2) nav.hidden = true;
++    if (available.length === 0) return;
++
++    function select(tab, focus) {
++      available.forEach(function (t) {
++        var on = t === tab;
++        t.setAttribute("aria-selected", on ? "true" : "false");
++        t.tabIndex = on ? 0 : -1;
++        t.classList.toggle("active", on);
++        var pane = document.getElementById(t.getAttribute("aria-controls"));
++        if (pane !== null) pane.hidden = !on;
++      });
++      if (focus) tab.focus();
++      try {
++        window.dispatchEvent(new Event("resize"));
++      } catch (e) {
++        /* vana brauser: diagrammid joonistuvad järgmisel akna muutusel */
++      }
++      if (typeof window.refreshThresholdChart === "function") window.refreshThresholdChart();
++    }
++
++    available.forEach(function (tab) {
++      tab.addEventListener("click", function () {
++        select(tab, false);
++      });
++      tab.addEventListener("keydown", function (event) {
++        var i = available.indexOf(tab);
++        var next = -1;
++        if (event.key === "ArrowRight") next = (i + 1) % available.length;
++        else if (event.key === "ArrowLeft") next = (i - 1 + available.length) % available.length;
++        else if (event.key === "Home") next = 0;
++        else if (event.key === "End") next = available.length - 1;
++        if (next === -1) return;
++        event.preventDefault();
++        select(available[next], true);
++      });
++    });
++    // Algseis: esimene saadaolev vahekaart (tulemuste tabel); "resize" pole siin vajalik
++    available.forEach(function (t, i) {
++      var on = i === 0;
++      t.setAttribute("aria-selected", on ? "true" : "false");
++      t.tabIndex = on ? 0 : -1;
++      t.classList.toggle("active", on);
++      var pane = document.getElementById(t.getAttribute("aria-controls"));
++      if (pane !== null) pane.hidden = !on;
++    });
++  }
++
++  window.initResultTabs = initResultTabs;
++})();
+diff --git a/moodulid/README.md b/moodulid/README.md
+index db6ef02..e672c1d 100644
+--- a/moodulid/README.md
++++ b/moodulid/README.md
+@@ -8,7 +8,9 @@
+ | `osad/02-sisend.phtml` | `KalkulaatorV3M (2)` | sisendid: kodanikupalk, palk (brutopalk / tööandja kulu / netotulu), lapsed, mahaarvamised, aastatulu |
+ | `osad/03-diagramm.phtml` | `KalkulaatorV3M (diagramm)` | tulemuse lause ja leibkonna kuise sissetuleku diagramm |
+ | `osad/04-tulemus.phtml` | `KalkulaatorV3M (3)` | "Tulemus": protsendi aluse valik, tulemustabel ja maksutulude jaotumine |
+-| `osad/05-bottom.phtml` | `KalkulaatorV3-bottom` | `initializeCalculator` ja Google Translate |
++| `osad/05-piir.phtml` | `KalkulaatorV3M (piir)` | võitjate ja kaotajate piir: brutopalk, millest allpool leibkond kodanikupalgaga võidab (leibkonnatüüp × laste arv) |
++| `osad/06-vahekaardid.phtml` | `KalkulaatorV3-vahekaardid` | vahekaardid "Tulemuste tabel" / "Võitjate ja kaotajate piir": tõstab moodulite (3) ja (piir) sisu oma vahekaartidele |
++| `osad/07-bottom.phtml` | `KalkulaatorV3-bottom` | `initializeCalculator` ja Google Translate |
+ 
+ Moodulite järjekord tervikus on **failinimede järjekord**. Järjekorda muudad failide ümbernimetamisega.
+ 
+diff --git a/moodulid/osad/01-top.phtml b/moodulid/osad/01-top.phtml
+index 031ccd6..63494ed 100644
+--- a/moodulid/osad/01-top.phtml
++++ b/moodulid/osad/01-top.phtml
+@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
+       </noscript>
+ 
+ 
+-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261128"></script>
++      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261204"></script>
+ 
+       <script>checkPeople();</script>
+ 
+diff --git a/moodulid/osad/05-piir.phtml b/moodulid/osad/05-piir.phtml
+new file mode 100644
+index 0000000..02a9c88
+--- /dev/null
++++ b/moodulid/osad/05-piir.phtml
+@@ -0,0 +1,83 @@
++<!-- KalkulaatorV3M (piir)-->
++
++<?php
++$app = JFactory::getApplication();
++$input = $app->input;
++$fabv = $input->get('view');
++if ($fabv == 'details')
++{
++  ?>
++
++<!-- Siin algab moodul: võitjate ja kaotajate piir (JS: ubiTaxCalcCompare.js, 14. osa).
++     Mõeldud näitamiseks vahekaartide mooduli (KalkulaatorV3-vahekaardid) teisel vahekaardil; töötab ka üksi. -->
++
++<style>
++  .threshold-chart-module .tc-summary { margin: 8px 0 12px; padding: 10px 14px; border-left: 5px solid #6c757d; border-radius: 3px; background: #f5f7fa; color: #1f1f1f; font-size: 1.05rem; line-height: 1.4; }
++  .threshold-chart-module .tc-summary.is-more { border-left-color: #2e7d32; }
++  .threshold-chart-module .tc-summary.is-less { border-left-color: #b3261e; }
++  .threshold-chart-module .tc-controls { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 6px 0 10px; font-size: 14px; line-height: 1.35; }
++  .threshold-chart-module .tc-controls fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
++  .threshold-chart-module .tc-controls legend { float: none; width: auto; margin: 0 0 4px; padding: 0; font-size: 14px; font-weight: 700; }
++  .threshold-chart-module .tc-types label, .threshold-chart-module .tc-opts > label { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 4px; cursor: pointer; }
++  .threshold-chart-module .tc-types input, .threshold-chart-module .tc-opts input { margin-top: 3px; flex: none; }
++  .threshold-chart-module .tc-swatch { display: inline-block; flex: none; width: 12px; height: 12px; margin-top: 4px; border-radius: 2px; }
++  .threshold-chart-module .tc-opts { display: flex; flex-direction: column; gap: 6px; }
++  .threshold-chart-module .tc-opts select { width: auto; display: inline-block; margin-left: 6px; padding: 2px 6px; font-size: 14px; }
++  .threshold-chart-module .tc-opts .tc-select { display: flex; align-items: center; gap: 0; margin: 0; }
++  .threshold-chart-module .tc-chart { width: 100%; }
++  .threshold-chart-module .tc-svg { display: block; width: 100%; height: auto; font-family: inherit; }
++  .threshold-chart-module .tc-empty { margin: 12px 0; color: #595959; }
++  .threshold-chart-module .tc-desc { margin-top: 8px; font-size: 13px; line-height: 1.4; color: #333; }
++  .threshold-chart-module .tc-desc p { margin: 0 0 6px; }
++</style>
++
++<div class="result-container threshold-chart-module" id="threshold-chart-module">
++  <h2 class="toc1 toc-result">Võitjate ja kaotajate piir <a href="javascript:void();"><span id="help-tc-title" class="handcursor" style="display: inline" onclick="this.querySelectorAll('img, button').forEach(el => el.classList.toggle('d-none'));document.getElementById('tc-comment').classList.toggle('d-none')">
++    <img src="/images/help24.png" class="help">
++    <button type="button" class="btn-close d-none" style="filter: invert(27%) sepia(91%) saturate(2352%) hue-rotate(346deg) brightness(94%) contrast(97%);height: auto;vertical-align: middle;"></button>
++  </span></a>
++  </h2>
++
++  <p id="tc-comment" class="small mb-1 d-none">Tulp näitab brutopalka, millest <strong>allpool</strong> on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi. Mida pikem tulp, seda suurem osa sellistest leibkondadest võidab. Arvutus järgib kalkulaatori valikuid: kodanikupalga summa, sihtrühmad, kärped, maksumudel, töötuskindlustus, kogumispension ja maksuvaba tulu. Sinine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond sellise palga juures võitja.</p>
++
++  <!-- Lause kalkulaatori leibkonna kohta (JS: 14. osa); peidetud, kuni on arvutatud -->
++  <p id="tc-summary" class="tc-summary d-none" role="status" aria-live="polite" aria-atomic="true"></p>
++
++  <!-- Valikud muudavad ainult seda diagrammi (JS kuulab mooduli "change" sündmust); arvutust need ei muuda -->
++  <div class="tc-controls">
++    <fieldset class="tc-types">
++      <legend>Leibkonnad</legend>
++      <label><input type="checkbox" name="tc_type" value="both" checked="checked"><span class="tc-swatch" style="background:#31869B"></span><span data-tc-type-label="both">2 vanemat, mõlemad töötavad</span></label>
++      <label><input type="checkbox" name="tc_type" value="one" checked="checked"><span class="tc-swatch" style="background:#4F6D88"></span><span data-tc-type-label="one">2 vanemat, töötab üks</span></label>
++      <label><input type="checkbox" name="tc_type" value="status" checked="checked"><span class="tc-swatch" style="background:#E46C0A"></span><span data-tc-type-label="status">Üksikvanem, üksikvanema staatusega</span></label>
++      <label><input type="checkbox" name="tc_type" value="nostatus" checked="checked"><span class="tc-swatch" style="background:#8064A2"></span><span data-tc-type-label="nostatus">Üksikvanem, staatuseta</span></label>
++      <label><input type="checkbox" name="tc_type" value="guardian" checked="checked"><span class="tc-swatch" style="background:#9C7A00"></span><span data-tc-type-label="guardian">Üksik eestkostja (kehtivas süsteemis elatisabi mõlema vanema eest)</span></label>
++    </fieldset>
++    <div class="tc-opts">
++      <label><input type="checkbox" id="tc-alimony"><span>Staatuseta üksikvanem saab kehtivas süsteemis elatisabi</span></label>
++      <label class="tc-select" for="tc-maxkids">Lapsi kuni
++        <select id="tc-maxkids">
++          <option value="3">3</option>
++          <option value="4" selected="selected">4</option>
++          <option value="5">5</option>
++          <option value="6">6</option>
++          <option value="7">7</option>
++        </select>
++      </label>
++      <label class="tc-select" for="tc-unit">Piir
++        <select id="tc-unit">
++          <option value="earner" selected="selected">töötava täiskasvanu brutopalgana</option>
++          <option value="household">leibkonna brutopalgana kokku</option>
++        </select>
++      </label>
++    </div>
++  </div>
++
++  <div id="tc-chart" class="tc-chart"></div>
++  <div id="tc-desc" class="tc-desc"></div>
++</div>
++
++<!-- Piiri mooduli lõpp -->
++
++<?php }?>
++<!-- Lõpp: KalkulaatorV3M (piir)-->
+diff --git a/moodulid/osad/06-vahekaardid.phtml b/moodulid/osad/06-vahekaardid.phtml
+new file mode 100644
+index 0000000..8e92b32
+--- /dev/null
++++ b/moodulid/osad/06-vahekaardid.phtml
+@@ -0,0 +1,40 @@
++<!-- KalkulaatorV3-vahekaardid-->
++
++<?php
++$app = JFactory::getApplication();
++$input = $app->input;
++$fabv = $input->get('view');
++if ($fabv == 'details')
++{
++  ?>
++
++<!-- Siin algab vahekaartide moodul (JS: ubiTaxCalcCompare.js, 15. osa).
++     Paigutus: samas positsioonis PÄRAST mooduleid "KalkulaatorV3M (3)" (tulemuste tabel) ja "KalkulaatorV3M (piir)".
++     initResultTabs() tõstab nende moodulite sisu (algus- kuni lõpumarkerini) siinsetele vahekaartidele.
++     data-module = mooduli markeri nimi; data-fallback = mooduli sees oleva elemendi id, kui markereid lehel pole. -->
++
++<style>
++  .result-tabs .result-tabs-nav { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 0 0; border-bottom: 1px solid #b8c0cc; }
++  .result-tabs .result-tabs-nav[hidden] { display: none; }
++  .result-tabs .result-tab { margin: 0 0 -1px; padding: 8px 14px; border: 1px solid transparent; border-radius: 6px 6px 0 0; background: none; color: #1f4e79; font: inherit; font-size: 15px; font-weight: 700; line-height: 1.25; cursor: pointer; }
++  .result-tabs .result-tab:hover { border-color: #d5dbe3 #d5dbe3 #b8c0cc; background: #f5f7fa; }
++  .result-tabs .result-tab[aria-selected="true"] { border-color: #b8c0cc #b8c0cc #fff; background: #fff; color: #1f1f1f; }
++  .result-tabs .result-tab:focus-visible { outline: 3px solid #1f4e79; outline-offset: 2px; }
++  .result-tabs .result-tab[hidden], .result-tabs .result-tabs-pane[hidden] { display: none; }
++  .result-tabs .result-tabs-pane { padding-top: 4px; }
++</style>
++
++<div class="result-tabs" id="result-tabs">
++  <div class="result-tabs-nav" role="tablist" aria-label="Tulemuse vaated">
++    <button type="button" class="result-tab active" role="tab" id="result-tab-tabel" aria-controls="result-pane-tabel" aria-selected="true" data-result-tab="tabel">Tulemuste tabel</button>
++    <button type="button" class="result-tab" role="tab" id="result-tab-piir" aria-controls="result-pane-piir" aria-selected="false" tabindex="-1" data-result-tab="piir">Võitjate ja kaotajate piir</button>
++  </div>
++  <div class="result-tabs-pane" id="result-pane-tabel" role="tabpanel" aria-labelledby="result-tab-tabel" data-module="KalkulaatorV3M (3)" data-fallback="household-note"></div>
++  <div class="result-tabs-pane" id="result-pane-piir" role="tabpanel" aria-labelledby="result-tab-piir" data-module="KalkulaatorV3M (piir)" data-fallback="threshold-chart-module" hidden></div>
++</div>
++<script>initResultTabs("result-tabs");</script>
++
++<!-- Vahekaartide mooduli lõpp -->
++
++<?php }?>
++<!-- Lõpp: KalkulaatorV3-vahekaardid-->
+diff --git a/moodulid/osad/05-bottom.phtml b/moodulid/osad/07-bottom.phtml
+similarity index 100%
+rename from moodulid/osad/05-bottom.phtml
+rename to moodulid/osad/07-bottom.phtml
+diff --git a/moodulid/sync.py b/moodulid/sync.py
+index 0a6feb7..b7e78b3 100644
+--- a/moodulid/sync.py
++++ b/moodulid/sync.py
+@@ -40,7 +40,9 @@ KNOWN = {
+     "KalkulaatorV3M(2)": "02-sisend.phtml",
+     "KalkulaatorV3M(diagramm)": "03-diagramm.phtml",
+     "KalkulaatorV3M(3)": "04-tulemus.phtml",
+-    "KalkulaatorV3-bottom": "05-bottom.phtml",
++    "KalkulaatorV3M(piir)": "05-piir.phtml",
++    "KalkulaatorV3-vahekaardid": "06-vahekaardid.phtml",
++    "KalkulaatorV3-bottom": "07-bottom.phtml",
+ }
+ 
+ NAME = r"(KalkulaatorV3(?:-[A-Za-z0-9]+|M\s*\([^)]*\)))"
