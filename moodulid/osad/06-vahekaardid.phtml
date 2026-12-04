@@ -1,0 +1,40 @@
+<!-- KalkulaatorV3-vahekaardid-->
+
+<?php
+$app = JFactory::getApplication();
+$input = $app->input;
+$fabv = $input->get('view');
+if ($fabv == 'details')
+{
+  ?>
+
+<!-- Siin algab vahekaartide moodul (JS: ubiTaxCalcCompare.js, 15. osa).
+     Paigutus: samas positsioonis PÄRAST mooduleid "KalkulaatorV3M (3)" (tulemuste tabel) ja "KalkulaatorV3M (piir)".
+     initResultTabs() tõstab nende moodulite sisu (algus- kuni lõpumarkerini) siinsetele vahekaartidele.
+     data-module = mooduli markeri nimi; data-fallback = mooduli sees oleva elemendi id, kui markereid lehel pole. -->
+
+<style>
+  .result-tabs .result-tabs-nav { display: flex; flex-wrap: wrap; gap: 4px; margin: 16px 0 0; border-bottom: 1px solid #b8c0cc; }
+  .result-tabs .result-tabs-nav[hidden] { display: none; }
+  .result-tabs .result-tab { margin: 0 0 -1px; padding: 8px 14px; border: 1px solid transparent; border-radius: 6px 6px 0 0; background: none; color: #1f4e79; font: inherit; font-size: 15px; font-weight: 700; line-height: 1.25; cursor: pointer; }
+  .result-tabs .result-tab:hover { border-color: #d5dbe3 #d5dbe3 #b8c0cc; background: #f5f7fa; }
+  .result-tabs .result-tab[aria-selected="true"] { border-color: #b8c0cc #b8c0cc #fff; background: #fff; color: #1f1f1f; }
+  .result-tabs .result-tab:focus-visible { outline: 3px solid #1f4e79; outline-offset: 2px; }
+  .result-tabs .result-tab[hidden], .result-tabs .result-tabs-pane[hidden] { display: none; }
+  .result-tabs .result-tabs-pane { padding-top: 4px; }
+</style>
+
+<div class="result-tabs" id="result-tabs">
+  <div class="result-tabs-nav" role="tablist" aria-label="Tulemuse vaated">
+    <button type="button" class="result-tab active" role="tab" id="result-tab-tabel" aria-controls="result-pane-tabel" aria-selected="true" data-result-tab="tabel">Tulemuste tabel</button>
+    <button type="button" class="result-tab" role="tab" id="result-tab-piir" aria-controls="result-pane-piir" aria-selected="false" tabindex="-1" data-result-tab="piir">Võitjate ja kaotajate piir</button>
+  </div>
+  <div class="result-tabs-pane" id="result-pane-tabel" role="tabpanel" aria-labelledby="result-tab-tabel" data-module="KalkulaatorV3M (3)" data-fallback="household-note"></div>
+  <div class="result-tabs-pane" id="result-pane-piir" role="tabpanel" aria-labelledby="result-tab-piir" data-module="KalkulaatorV3M (piir)" data-fallback="threshold-chart-module" hidden></div>
+</div>
+<script>initResultTabs("result-tabs");</script>
+
+<!-- Vahekaartide mooduli lõpp -->
+
+<?php }?>
+<!-- Lõpp: KalkulaatorV3-vahekaardid-->

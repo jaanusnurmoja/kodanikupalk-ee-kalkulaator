@@ -1,0 +1,83 @@
+<!-- KalkulaatorV3M (piir)-->
+
+<?php
+$app = JFactory::getApplication();
+$input = $app->input;
+$fabv = $input->get('view');
+if ($fabv == 'details')
+{
+  ?>
+
+<!-- Siin algab moodul: võitjate ja kaotajate piir (JS: ubiTaxCalcCompare.js, 14. osa).
+     Mõeldud näitamiseks vahekaartide mooduli (KalkulaatorV3-vahekaardid) teisel vahekaardil; töötab ka üksi. -->
+
+<style>
+  .threshold-chart-module .tc-summary { margin: 8px 0 12px; padding: 10px 14px; border-left: 5px solid #6c757d; border-radius: 3px; background: #f5f7fa; color: #1f1f1f; font-size: 1.05rem; line-height: 1.4; }
+  .threshold-chart-module .tc-summary.is-more { border-left-color: #2e7d32; }
+  .threshold-chart-module .tc-summary.is-less { border-left-color: #b3261e; }
+  .threshold-chart-module .tc-controls { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 6px 0 10px; font-size: 14px; line-height: 1.35; }
+  .threshold-chart-module .tc-controls fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  .threshold-chart-module .tc-controls legend { float: none; width: auto; margin: 0 0 4px; padding: 0; font-size: 14px; font-weight: 700; }
+  .threshold-chart-module .tc-types label, .threshold-chart-module .tc-opts > label { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 4px; cursor: pointer; }
+  .threshold-chart-module .tc-types input, .threshold-chart-module .tc-opts input { margin-top: 3px; flex: none; }
+  .threshold-chart-module .tc-swatch { display: inline-block; flex: none; width: 12px; height: 12px; margin-top: 4px; border-radius: 2px; }
+  .threshold-chart-module .tc-opts { display: flex; flex-direction: column; gap: 6px; }
+  .threshold-chart-module .tc-opts select { width: auto; display: inline-block; margin-left: 6px; padding: 2px 6px; font-size: 14px; }
+  .threshold-chart-module .tc-opts .tc-select { display: flex; align-items: center; gap: 0; margin: 0; }
+  .threshold-chart-module .tc-chart { width: 100%; }
+  .threshold-chart-module .tc-svg { display: block; width: 100%; height: auto; font-family: inherit; }
+  .threshold-chart-module .tc-empty { margin: 12px 0; color: #595959; }
+  .threshold-chart-module .tc-desc { margin-top: 8px; font-size: 13px; line-height: 1.4; color: #333; }
+  .threshold-chart-module .tc-desc p { margin: 0 0 6px; }
+</style>
+
+<div class="result-container threshold-chart-module" id="threshold-chart-module">
+  <h2 class="toc1 toc-result">Võitjate ja kaotajate piir <a href="javascript:void();"><span id="help-tc-title" class="handcursor" style="display: inline" onclick="this.querySelectorAll('img, button').forEach(el => el.classList.toggle('d-none'));document.getElementById('tc-comment').classList.toggle('d-none')">
+    <img src="/images/help24.png" class="help">
+    <button type="button" class="btn-close d-none" style="filter: invert(27%) sepia(91%) saturate(2352%) hue-rotate(346deg) brightness(94%) contrast(97%);height: auto;vertical-align: middle;"></button>
+  </span></a>
+  </h2>
+
+  <p id="tc-comment" class="small mb-1 d-none">Tulp näitab brutopalka, millest <strong>allpool</strong> on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi. Mida pikem tulp, seda suurem osa sellistest leibkondadest võidab. Arvutus järgib kalkulaatori valikuid: kodanikupalga summa, sihtrühmad, kärped, maksumudel, töötuskindlustus, kogumispension ja maksuvaba tulu. Sinine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond sellise palga juures võitja.</p>
+
+  <!-- Lause kalkulaatori leibkonna kohta (JS: 14. osa); peidetud, kuni on arvutatud -->
+  <p id="tc-summary" class="tc-summary d-none" role="status" aria-live="polite" aria-atomic="true"></p>
+
+  <!-- Valikud muudavad ainult seda diagrammi (JS kuulab mooduli "change" sündmust); arvutust need ei muuda -->
+  <div class="tc-controls">
+    <fieldset class="tc-types">
+      <legend>Leibkonnad</legend>
+      <label><input type="checkbox" name="tc_type" value="both" checked="checked"><span class="tc-swatch" style="background:#31869B"></span><span data-tc-type-label="both">2 vanemat, mõlemad töötavad</span></label>
+      <label><input type="checkbox" name="tc_type" value="one" checked="checked"><span class="tc-swatch" style="background:#4F6D88"></span><span data-tc-type-label="one">2 vanemat, töötab üks</span></label>
+      <label><input type="checkbox" name="tc_type" value="status" checked="checked"><span class="tc-swatch" style="background:#E46C0A"></span><span data-tc-type-label="status">Üksikvanem, üksikvanema staatusega</span></label>
+      <label><input type="checkbox" name="tc_type" value="nostatus" checked="checked"><span class="tc-swatch" style="background:#8064A2"></span><span data-tc-type-label="nostatus">Üksikvanem, staatuseta</span></label>
+      <label><input type="checkbox" name="tc_type" value="guardian" checked="checked"><span class="tc-swatch" style="background:#9C7A00"></span><span data-tc-type-label="guardian">Üksik eestkostja (kehtivas süsteemis elatisabi mõlema vanema eest)</span></label>
+    </fieldset>
+    <div class="tc-opts">
+      <label><input type="checkbox" id="tc-alimony"><span>Staatuseta üksikvanem saab kehtivas süsteemis elatisabi</span></label>
+      <label class="tc-select" for="tc-maxkids">Lapsi kuni
+        <select id="tc-maxkids">
+          <option value="3">3</option>
+          <option value="4" selected="selected">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+          <option value="7">7</option>
+        </select>
+      </label>
+      <label class="tc-select" for="tc-unit">Piir
+        <select id="tc-unit">
+          <option value="earner" selected="selected">töötava täiskasvanu brutopalgana</option>
+          <option value="household">leibkonna brutopalgana kokku</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div id="tc-chart" class="tc-chart"></div>
+  <div id="tc-desc" class="tc-desc"></div>
+</div>
+
+<!-- Piiri mooduli lõpp -->
+
+<?php }?>
+<!-- Lõpp: KalkulaatorV3M (piir)-->

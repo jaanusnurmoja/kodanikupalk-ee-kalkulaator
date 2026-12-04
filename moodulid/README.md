@@ -8,7 +8,9 @@
 | `osad/02-sisend.phtml` | `KalkulaatorV3M (2)` | sisendid: kodanikupalk, palk (brutopalk / tööandja kulu / netotulu), lapsed, mahaarvamised, aastatulu |
 | `osad/03-diagramm.phtml` | `KalkulaatorV3M (diagramm)` | tulemuse lause ja leibkonna kuise sissetuleku diagramm |
 | `osad/04-tulemus.phtml` | `KalkulaatorV3M (3)` | "Tulemus": protsendi aluse valik, tulemustabel ja maksutulude jaotumine |
-| `osad/05-bottom.phtml` | `KalkulaatorV3-bottom` | `initializeCalculator` ja Google Translate |
+| `osad/05-piir.phtml` | `KalkulaatorV3M (piir)` | võitjate ja kaotajate piir: brutopalk, millest allpool leibkond kodanikupalgaga võidab (leibkonnatüüp × laste arv) |
+| `osad/06-vahekaardid.phtml` | `KalkulaatorV3-vahekaardid` | vahekaardid "Tulemuste tabel" / "Võitjate ja kaotajate piir": tõstab moodulite (3) ja (piir) sisu oma vahekaartidele |
+| `osad/07-bottom.phtml` | `KalkulaatorV3-bottom` | `initializeCalculator` ja Google Translate |
 
 Moodulite järjekord tervikus on **failinimede järjekord**. Järjekorda muudad failide ümbernimetamisega.
 
