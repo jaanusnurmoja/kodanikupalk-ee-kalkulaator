@@ -2894,6 +2894,16 @@ function chartStageHtml(prefix, svg, labels, width, height) {
  *   lehe välju (ühtegi arvutuse välja ei kirjutata). Ilma moodulita (#tc-chart puudub) ei tehta midagi.
  *   Mooduli valikud (leibkonnatüübid, elatisabi, laste arv, ühik) joonistavad uuesti viimase arvutuse põhjal.
  *
+ *   VÕRDLUS KEHTIVAGA (märkeruut #tc-compare, 2. etapp): iga rida jaguneb kaheks tulbaks (ülemine heledam = kehtiv kord,
+ *   alumine = kodanikupalgaga), summad € kuus kogu leibkonna kohta valitud palga juures (#tc-wage-mode: kalkulaatori
+ *   palk, alampalk, mediaan, keskmine, oma summa #tc-own või iga rea piir ± #tc-offset). Valitud palk on töötava
+ *   täiskasvanu brutopalk; kahe töötajaga peres teenivad mõlemad sama palju. Tulp (vt compareSegments):
+ *     - leibkonna värv: kättesaadav netotulu = tööandjalt saadav neto + toetused / kodanikupalk,
+ *     - hall: maksud ja maksed (tulumaks, ühtekuuluvusmaks, valitud korral töötaja töötuskindlustus ja kogumispension),
+ *     - sama värv mustalt viirutatud: toetuste osa, mis jääb brutopalga sisse (katab osa maksudest),
+ *     - kodanikupalga tulbas vahe kehtivaga: roheline (rohkem) või punane (vähem), brutopalga sees viirutatud,
+ *       väljaspool puhas; tume kriips = brutopalga lõpp.
+ *
  *   Uue aasta lisamiseks: SINGLE_PARENT_BENEFIT ja MAINTENANCE_SUPPORT_MAX (+ CHILD_BENEFITS, vt 3. osa).
  * ------------------------------------------------------------------------- */
 
@@ -2948,9 +2958,19 @@ var MAINTENANCE_SUPPORT_MAX = {
     wide: { name: "wide", width: 680, x0: 150, right: 96, rowH: 20, barH: 13, headH: 26, fLabel: 12.5, fHead: 13.5, fSmall: 11.5 },
     compact: { name: "compact", width: 380, x0: 66, right: 78, rowH: 22, barH: 14, headH: 26, fLabel: 12, fHead: 13, fSmall: 11 },
   };
+  // Võrdlusrežiim: kaks tulpa rea kohta (cBar kõrgus, cGap vahe), vasakul ka "kehtiv" / "KdP"
+  var COMPARE_LAYOUTS = {
+    wide: { name: "wide", width: 680, x0: 150, right: 118, rowH: 36, cBar: 12, cGap: 3, headH: 26, fLabel: 12.5, fHead: 13.5, fSmall: 11.5, subW: 50 },
+    compact: { name: "compact", width: 380, x0: 96, right: 64, rowH: 38, cBar: 13, cGap: 3, headH: 26, fLabel: 12, fHead: 13, fSmall: 11, subW: 44 },
+  };
+  var WAGE_MODES = { calc: "kalkulaatori palk", min: "alampalk", median: "mediaanpalk", avg: "keskmine palk", own: "oma summa", edge: "piir" };
+  var TAX_COLOR = "#c5ccd6";
+  var MORE = "#2e7d32";
+  var OFFSET_STEP = 100; // € noolega piiri nihutamisel
   var WIDE_MIN_PX = 520;
   var ACCENT = "#1f4e79";
   var LOSE = "#b3261e";
+  var CURRENT_OPACITY = 0.6; // kehtiva korra tulp on heledam
 
   var lastParams = null;
   var selected = null; // { type, n }: rida, mille arvutust näidatakse (#tc-explain); null = kalkulaatori leibkond
@@ -3048,11 +3068,20 @@ var MAINTENANCE_SUPPORT_MAX = {
     var maxKids = el("tc-maxkids");
     var unit = el("tc-unit");
     var mk = maxKids === null ? 4 : parseInt(maxKids.value, 10);
+    var compare = el("tc-compare");
+    var mode = el("tc-wage-mode");
+    var own = el("tc-own");
+    var offset = el("tc-offset");
+    var isCompare = compare !== null && compare.checked === true;
     return {
       show: show,
       alimony: alimony !== null && alimony.checked === true,
       maxKids: mk >= 1 && mk <= 9 ? mk : 4,
-      household: unit !== null && unit.value === "household",
+      household: !isCompare && unit !== null && unit.value === "household",
+      compare: isCompare,
+      wageMode: mode !== null && WAGE_MODES[mode.value] ? mode.value : "calc",
+      ownWage: own === null ? NaN : Math.max(0, num(own.value)),
+      offset: offset === null || !isFinite(num(offset.value)) ? 0 : num(offset.value),
     };
   }
 
@@ -3107,6 +3136,63 @@ var MAINTENANCE_SUPPORT_MAX = {
   function difference(p, t, n, s, W) {
     var kids = childMoney(p, t, n, s);
     return t.earners * (netUbiWork(p, W) - netCurrent(p, W)) + t.adults * p.ubiAdult + kids.ubi - kids.current;
+  }
+
+  /*
+    Leibkonna kuu summad mõlemas süsteemis, kui iga töötav täiskasvanu teenib brutopalka W (võrdlusrežiim).
+    G = brutopalk kokku, T = maksud ja maksed, E = tööandjalt saadav neto, B = toetused / kodanikupalk, A = E + B.
+    diff = ubi.A - cur.A (sama mis difference()).
+  */
+  function systems(p, t, n, s, W) {
+    var kids = childMoney(p, t, n, s);
+    var G = t.earners * W;
+    var eCur = t.earners * netCurrent(p, W);
+    var eUbi = t.earners * netUbiWork(p, W);
+    var bUbi = t.adults * p.ubiAdult + kids.ubi;
+    var cur = { G: G, T: G - eCur, E: eCur, B: kids.current, A: eCur + kids.current };
+    var ubi = { G: G, T: G - eUbi, E: eUbi, B: bUbi, A: eUbi + bUbi };
+    return { W: W, cur: cur, ubi: ubi, diff: ubi.A - cur.A };
+  }
+
+  // Valitud palk töötaja kohta (võrdlusrežiim); w = rea piir (kasutatakse "piir ± summa" korral)
+  function compareWage(p, s, w) {
+    var mode = s.wageMode;
+    if (mode === "calc") return p.wage;
+    if (mode === "own") return s.ownWage;
+    if (mode === "edge") return w === Infinity || !isFinite(w) ? NaN : Math.max(0, w + s.offset);
+    var ref = p.refs.filter(function (r) { return r.key === mode; })[0];
+    return ref ? ref.v : NaN;
+  }
+
+  /*
+    Tulba lõigud ({ from, to, kind, hatch }) ühe süsteemi kohta, v.a ühe vahe:
+      kind "net" (kättesaadav), "tax" (katmata maksud), "more" / "less" (kodanikupalga tulbas vahe kehtivaga).
+      Viirutatud on osa, mis jääb tööandjalt saadava neto (E) ja brutopalga (G) vahele ehk katab makse.
+    refA = kehtiva korra kättesaadav summa (ainult kodanikupalga tulbal, muidu null).
+  */
+  function compareSegments(x, refA) {
+    var cuts = [0, x.E, x.G, x.A];
+    if (refA !== null) cuts.push(refA);
+    cuts = cuts
+      .filter(function (v) { return isFinite(v) && v >= 0; })
+      .sort(function (a, b) { return a - b; });
+    var segs = [];
+    for (var i = 0; i < cuts.length - 1; i++) {
+      var u = cuts[i];
+      var v = cuts[i + 1];
+      if (v - u < 0.005) continue;
+      var kind = null;
+      if (v <= x.A + 0.005) kind = refA !== null && x.A > refA && u >= refA - 0.005 ? "more" : "net";
+      else if (refA !== null && x.A < refA && v <= refA + 0.005) kind = "less";
+      else if (v <= x.G + 0.005) kind = "tax";
+      if (kind === null) continue;
+      var inside = u >= x.E - 0.005 && v <= x.G + 0.005; // brutopalga sees, tööandja neto järel
+      var hatch = kind !== "tax" && inside;
+      var last = segs[segs.length - 1];
+      if (last && last.kind === kind && last.hatch === hatch && Math.abs(last.to - u) < 0.01) last.to = v;
+      else segs.push({ from: u, to: v, kind: kind, hatch: hatch });
+    }
+    return segs;
   }
 
   /*
@@ -3184,7 +3270,12 @@ var MAINTENANCE_SUPPORT_MAX = {
       var rows = [];
       for (var n = t.minKids; n <= s.maxKids; n++) {
         var w = threshold(p, t, n, s);
-        rows.push({ n: n, perEarner: w, v: s.household && isFinite(w) ? w * t.earners : w });
+        var row = { n: n, perEarner: w, v: s.household && isFinite(w) ? w * t.earners : w };
+        if (s.compare) {
+          var W = compareWage(p, s, w);
+          row.cmp = W >= 0 && isFinite(W) ? systems(p, t, n, s, W) : null;
+        }
+        rows.push(row);
       }
       groups.push({ t: t, rows: rows });
     });
@@ -3199,9 +3290,14 @@ var MAINTENANCE_SUPPORT_MAX = {
       });
     }
     if (pick === null) pick = { t: mine, n: p.hhChildren };
+    var pickCmp = null;
+    if (s.compare) {
+      var pw = compareWage(p, s, threshold(p, pick.t, pick.n, s));
+      if (pw >= 0 && isFinite(pw)) pickCmp = systems(p, pick.t, pick.n, s, pw);
+    }
     return {
       p: p, s: s, groups: groups, mine: mine, mineWage: mineWage, wageLine: wageLine,
-      pickKey: pick.t.id + ":" + pick.n, explain: breakdown(p, pick.t, pick.n, s),
+      pickKey: pick.t.id + ":" + pick.n, explain: breakdown(p, pick.t, pick.n, s), compare: pickCmp,
     };
   }
 
@@ -3329,6 +3425,154 @@ var MAINTENANCE_SUPPORT_MAX = {
           grid + body + marks + heads + "</svg>",
         labels, L.width, height
       )
+    );
+  }
+
+  /* ----- VÕRDLUSE JOONIS (märkeruut #tc-compare) ----- */
+
+  // Viirutuse muster (värv + mustad kaldjooned) igale värvile üks kord
+  function hatchId(color) {
+    return "tc-hatch-" + color.replace(/[^0-9a-z]/gi, "");
+  }
+
+  function hatchDefs(colors) {
+    var seen = {};
+    return colors
+      .filter(function (c) {
+        if (seen[c]) return false;
+        seen[c] = true;
+        return true;
+      })
+      .map(function (c) {
+        return (
+          '<pattern id="' + hatchId(c) + '" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)">' +
+          '<rect width="5" height="5" fill="' + c + '"/><line x1="0" y1="0" x2="0" y2="5" stroke="#000" stroke-width="1.5" stroke-opacity="0.75"/></pattern>'
+        );
+      })
+      .join("");
+  }
+
+  function segmentFill(seg, color) {
+    var c = seg.kind === "tax" ? TAX_COLOR : seg.kind === "more" ? MORE : seg.kind === "less" ? LOSE : color;
+    return seg.hatch ? "url(#" + hatchId(c) + ")" : c;
+  }
+
+  function systemTip(name, x) {
+    return name + ": brutopalk " + eurText(x.G) + ", maksud ja maksed " + eurText(x.T) + ", tööandjalt " + eurText(x.E) +
+      ", toetused" + (name === "Kehtiv" ? "" : " ja kodanikupalk") + " " + eurText(x.B) + ", kättesaadav kokku " + eurText(x.A);
+  }
+
+  // Üks tulp (kehtiv või kodanikupalgaga); tagastab SVG ja tulba lõpu x
+  function compareBar(x, refA, y, h, color, sc, opacity, tip) {
+    var segs = compareSegments(x, refA);
+    var out = '<g' + (opacity < 1 ? ' opacity="' + opacity + '"' : "") + "><title>" + esc(tip) + "</title>";
+    var end = sc(0);
+    segs.forEach(function (seg) {
+      var a = sc(seg.from);
+      var b = sc(seg.to);
+      if (b - a < 0.1) return;
+      out += '<rect x="' + a.toFixed(1) + '" y="' + y + '" width="' + (b - a).toFixed(1) + '" height="' + h + '" fill="' + segmentFill(seg, color) + '"/>';
+      end = Math.max(end, b);
+    });
+    if (x.G > 0) {
+      var gx = sc(x.G).toFixed(1); // brutopalga lõpp
+      out += '<rect x="' + (gx - 1) + '" y="' + (y - 1.5) + '" width="2" height="' + (h + 3) + '" fill="#1f1f1f"/>';
+      end = Math.max(end, Number(gx) + 1);
+    }
+    return { svg: out + "</g>", end: end };
+  }
+
+  function wageCaption(m) {
+    var s = m.s;
+    var p = m.p;
+    if (s.wageMode === "edge") {
+      var o = Math.round(s.offset);
+      return "Palk: iga rea piir" + (o === 0 ? "" : " " + (o > 0 ? "+ " : "− ") + eurText(Math.abs(o))) + " töötava täiskasvanu kohta";
+    }
+    var W = compareWage(p, s, NaN);
+    var name = s.wageMode === "own" ? "brutopalk" : WAGE_MODES[s.wageMode];
+    return "Palk: " + name + " " + (isFinite(W) ? eurText(W) : "–") + " töötava täiskasvanu kohta";
+  }
+
+  function buildCompareSvg(m, L) {
+    var compact = L.name === "compact";
+    var s = m.s;
+    var p = m.p;
+    var maxV = 1000;
+    m.groups.forEach(function (g) {
+      g.rows.forEach(function (r) {
+        if (r.cmp) maxV = Math.max(maxV, r.cmp.cur.G, r.cmp.cur.A, r.cmp.ubi.A);
+      });
+    });
+    var step = niceStep(maxV * 1.05);
+    var axisMax = Math.ceil((maxV * 1.05) / step) * step;
+    var x0 = L.x0;
+    var x1 = L.width - L.right;
+    var sc = function (v) { return x0 + (Math.min(Math.max(v, 0), axisMax) / axisMax) * (x1 - x0); };
+    var labels = [];
+    text(labels, 2, 15, wageCaption(m), { size: L.fSmall, bold: true, color: ACCENT });
+    var top = 24;
+    var y = top;
+    var body = "";
+    var heads = "";
+    var colors = [TAX_COLOR, MORE, LOSE];
+    var mineKey = m.mine.id + ":" + p.hhChildren;
+    var pairH = 2 * L.cBar + L.cGap;
+
+    m.groups.forEach(function (g) {
+      colors.push(g.t.color);
+      y += 6;
+      heads += '<rect x="2" y="' + (y + 4) + '" width="11" height="11" rx="2" fill="' + g.t.color + '"/>';
+      text(labels, 19, y + 14, typeLabel(g.t, s, compact), { size: L.fHead, bold: true, halo: true });
+      y += L.headH - 6;
+      g.rows.forEach(function (r) {
+        var isMine = g.t.id + ":" + r.n === mineKey;
+        var isPick = g.t.id + ":" + r.n === m.pickKey;
+        var c = r.cmp;
+        var name = typeLabel(g.t, s, false) + ", " + kidsLabel(r.n);
+        var rowLabel = name + (c ? ": kodanikupalgaga " + eurSigned(c.diff) + " kuus" : "") + ". Näita arvutust";
+        body += '<g class="tc-row" role="button" tabindex="0" data-type="' + g.t.id + '" data-n="' + r.n + '" aria-pressed="' + (isPick ? "true" : "false") +
+          '" aria-label="' + esc(rowLabel) + '">';
+        body += '<rect x="0" y="' + (y - 4) + '" width="' + L.width + '" height="' + L.rowH + '" fill="' + (isMine ? "#e8f0f8" : "#fff") + '" fill-opacity="' + (isMine ? 1 : 0) + '"/>';
+        if (isPick) body += '<rect x="0.75" y="' + (y - 3.25) + '" width="' + (L.width - 1.5) + '" height="' + (L.rowH - 1.5) + '" fill="none" stroke="' + ACCENT + '" stroke-width="1.5" rx="3"/>';
+        var y2 = y + L.cBar + L.cGap;
+        text(labels, x0 - L.subW - 4, y + pairH / 2 + L.fLabel * 0.35, kidsLabel(r.n), { size: L.fLabel, anchor: "end", bold: isMine });
+        text(labels, x0 - 6, y + L.cBar - 2, "kehtiv", { size: L.fSmall, anchor: "end", color: "#595959" });
+        text(labels, x0 - 6, y2 + L.cBar - 2, "KdP", { size: L.fSmall, anchor: "end", color: "#595959" });
+        if (c === null || c === undefined) {
+          var why = s.wageMode === "edge" && r.perEarner === Infinity ? "piir > " + eurText(MAX_WAGE) : "palk puudub";
+          text(labels, x0 + 4, y + pairH / 2 + L.fSmall * 0.35, why, { size: L.fSmall, color: "#595959" });
+        } else {
+          var top1 = compareBar(c.cur, null, y, L.cBar, g.t.color, sc, CURRENT_OPACITY, systemTip("Kehtiv", c.cur));
+          var top2 = compareBar(c.ubi, c.cur.A, y2, L.cBar, g.t.color, sc, 1, systemTip("Kodanikupalgaga", c.ubi) + ", vahe " + eurSigned(c.diff));
+          body += top1.svg + top2.svg;
+          var d = Math.round(c.diff);
+          var dColor = d > 0 ? MORE : d < 0 ? LOSE : "#595959";
+          text(labels, top1.end + 5, y + L.cBar - 2, compact ? fmt(c.cur.A) : eurText(c.cur.A), { size: L.fSmall, color: "#333", bold: isMine });
+          if (!compact) text(labels, top2.end + 5, y2 + L.cBar - 2, eurText(c.ubi.A), { size: L.fSmall, color: "#333", bold: isMine });
+          // vahe kehtivaga parempoolses veerus (kitsas paigutuses ilma € märgita)
+          var dText = compact ? eurSigned(c.diff).replace("\u00a0€", "") : eurSigned(c.diff);
+          text(labels, L.width - 2, y2 + L.cBar - 2, dText, { size: L.fSmall, anchor: "end", color: dColor, bold: true });
+        }
+        body += "</g>";
+        y += L.rowH;
+      });
+    });
+    var bottom = y;
+    var grid = "";
+    for (var v = 0; v <= axisMax + 0.5; v += step) {
+      var gx = sc(v).toFixed(1);
+      grid += line(gx, top, gx, bottom, "#e3e6ea");
+      text(labels, gx, bottom + 14, fmt(v), { size: L.fSmall, anchor: "middle", color: "#595959" });
+    }
+    text(labels, (x0 + x1) / 2, bottom + 31, "€ kuus, kogu leibkond", { size: L.fSmall, anchor: "middle", color: "#595959" });
+    var height = bottom + 40;
+    var aria = "Leibkonna netotulu ja maksud kehtiva korra ja kodanikupalgaga, leibkonnatüübi ja laste arvu järgi. " + wageCaption(m);
+    return chartStageHtml(
+      "tc",
+      '<svg class="tc-svg" viewBox="0 0 ' + L.width + " " + height + '" role="group" aria-label="' + esc(aria) + '" xmlns="http://www.w3.org/2000/svg">' +
+        "<defs>" + hatchDefs(colors) + "</defs>" + grid + body + heads + "</svg>",
+      labels, L.width, height
     );
   }
 
@@ -3470,6 +3714,44 @@ var MAINTENANCE_SUPPORT_MAX = {
     return h.replace(/(\d) (€|%)/g, "$1\u00a0$2"); // summa ja ühik samale reale
   }
 
+  // Võrdlusrežiimis valitud rea kahe süsteemi tabel (#tc-explain algusesse)
+  function compareHtml(m) {
+    var c = m.compare;
+    if (c === null) return "";
+    var e = m.explain;
+    var name = e.t.label ? typeLabel(e.t, m.s, false) : "1 täiskasvanu";
+    var h = '<h3 class="tc-explain-title">Võrdlus: ' + esc(name) + ", " + esc(kidsLabel(e.n)) + "</h3>";
+    h += '<p class="tc-explain-hint">' + esc("Brutopalk " + eurText(c.W) + " töötava täiskasvanu kohta" + (e.t.earners === 2 ? " (mõlemal vanemal)" : "") +
+      ". Summad € kuus kogu leibkonna kohta. Klõpsa diagrammi real, et näha selle leibkonna arvutust.") + "</p>";
+    function cell(v, signed) {
+      var r = Math.round(v);
+      var cls = !signed || r === 0 ? "" : r > 0 ? ' class="is-more"' : ' class="is-less"';
+      return "<td" + cls + ">" + esc(signed ? eurSigned(v) : (r < 0 ? "−" : "") + eurText(Math.abs(v))) + "</td>";
+    }
+    var rows = [
+      ["Brutopalk", c.cur.G, c.ubi.G, null],
+      ["Maksud ja maksed", -c.cur.T, -c.ubi.T, c.cur.T - c.ubi.T],
+      ["Tööandjalt kätte", c.cur.E, c.ubi.E, c.ubi.E - c.cur.E],
+      ["Toetused ja kodanikupalk", c.cur.B, c.ubi.B, c.ubi.B - c.cur.B],
+    ];
+    h += '<table class="tc-explain-table tc-compare-table"><thead><tr><td></td><th scope="col">Kehtiv</th><th scope="col">Kodanikupalgaga</th><th scope="col">Vahe</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      h += "<tr><td>" + esc(r[0]) + "</td>" + cell(r[1]) + cell(r[2]) + (r[3] === null ? "<td></td>" : cell(r[3], true)) + "</tr>";
+    });
+    h += '<tr class="tc-explain-sum"><td>Kättesaadav kokku</td>' + cell(c.cur.A) + cell(c.ubi.A) + cell(c.diff, true) + "</tr></tbody></table>";
+    var notes = [];
+    [["Kehtiva korra järgi", c.cur], ["Kodanikupalgaga", c.ubi]].forEach(function (pair) {
+      var x = pair[1];
+      if (!(x.B > 0) || !(x.T > 0)) return;
+      var covered = Math.min(x.B, x.T);
+      var t = pair[0] + " katavad toetused " + eurText(covered) + " maksudest (viirutatud osa)";
+      t += x.A > x.G ? " ja kättesaadav summa on brutopalgast " + eurText(x.A - x.G) + " suurem." : ".";
+      notes.push(t);
+    });
+    notes.forEach(function (t) { h += "<p>" + esc(t) + "</p>"; });
+    return h.replace(/(\d) (€|%)/g, "$1\u00a0$2");
+  }
+
   function explainBox() {
     var box = el("tc-explain");
     if (box !== null) return box;
@@ -3504,6 +3786,26 @@ var MAINTENANCE_SUPPORT_MAX = {
     });
   }
 
+  // Võrdluse valikute nähtavus (ainult hidden/disabled, tekste ei kirjutata üle, et Google'i tõlge jääks alles)
+  function syncCompareControls(s) {
+    var opts = el("tc-compare-opts");
+    if (opts !== null) opts.hidden = !s.compare;
+    var own = el("tc-own-box");
+    if (own !== null) own.hidden = !(s.compare && s.wageMode === "own");
+    var off = el("tc-offset-box");
+    if (off !== null) off.hidden = !(s.compare && s.wageMode === "edge");
+    var unit = el("tc-unit");
+    if (unit !== null) unit.disabled = s.compare;
+  }
+
+  function stepOffset(dir) {
+    var input = el("tc-offset");
+    if (input === null) return;
+    var v = num(input.value);
+    input.value = String((isFinite(v) ? v : 0) + dir * OFFSET_STEP);
+    draw(false);
+  }
+
   function draw(force) {
     var box = el("tc-chart");
     if (box === null || lastParams === null) return;
@@ -3523,9 +3825,16 @@ var MAINTENANCE_SUPPORT_MAX = {
       return;
     }
     var m = buildModel(p, s);
-    box.innerHTML = m.groups.length ? buildSvg(m, L) : '<p class="tc-empty">Vali vähemalt üks leibkonnatüüp.</p>';
+    box.innerHTML = !m.groups.length
+      ? '<p class="tc-empty">Vali vähemalt üks leibkonnatüüp.</p>'
+      : s.compare
+        ? buildCompareSvg(m, COMPARE_LAYOUTS[L.name])
+        : buildSvg(m, L);
+    syncCompareControls(s);
+    var legend = el("tc-legend");
+    if (legend !== null) legend.hidden = !s.compare;
     var ex = explainBox();
-    if (ex !== null) ex.innerHTML = explainHtml(m);
+    if (ex !== null) ex.innerHTML = (s.compare ? compareHtml(m) : "") + explainHtml(m);
     if (desc !== null) desc.innerHTML = describe(m);
     if (summary !== null) {
       var sent = summarySentence(m);
@@ -3541,6 +3850,15 @@ var MAINTENANCE_SUPPORT_MAX = {
     bound = true;
     root.addEventListener("change", function (e) {
       if (e.target && e.target.closest && e.target.closest(".tc-controls")) draw(false);
+    });
+    // Summa lahtrid: joonista ka trükkimise ajal; nooled nihutavad piiri OFFSET_STEP euro kaupa
+    root.addEventListener("input", function (e) {
+      var id = e.target && e.target.id;
+      if (id === "tc-own" || id === "tc-offset") draw(false);
+    });
+    root.addEventListener("click", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest("[data-tc-step]") : null;
+      if (b !== null) stepOffset(Number(b.getAttribute("data-tc-step")) || 0);
     });
     var box = el("tc-chart");
     function pickRow(e) {
@@ -3596,6 +3914,17 @@ var MAINTENANCE_SUPPORT_MAX = {
     var s = readSettings();
     if (options && options.alimony !== undefined) s.alimony = options.alimony;
     return threshold(lastParams, t, children, s);
+  };
+  // Võrdlusrežiimi summad ja tulba lõigud palga W juures (töötaja kohta)
+  window.thresholdCompareFor = function (typeId, children, W, options) {
+    if (lastParams === null) return null;
+    var t = TYPES.filter(function (x) { return x.id === typeId; })[0];
+    if (!t) return null;
+    var s = readSettings();
+    if (options && options.alimony !== undefined) s.alimony = options.alimony;
+    var c = systems(lastParams, t, children, s, W);
+    c.segments = { cur: compareSegments(c.cur, null), ubi: compareSegments(c.ubi, c.cur.A) };
+    return c;
   };
 })();
 
