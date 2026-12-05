@@ -93,3 +93,27 @@ Visuaalselt kontrollitud Chromiumis laiustel 820 ja 390 px (2026. aasta lähtean
 
 - Üksik eestkostja saab kehtivas süsteemis tegelikult ka eestkostetava toetust; seda mudelis praegu pole (ainult 2 × elatisabi, nagu kokku lepitud).
 - 2. etapp (plaanis): valikuline võrdlus kehtivaga, kus tulbad jagunevad kaheks (kehtiv / kodanikupalk), palgavalik (alampalk / mediaan / keskmine / oma summa / murdepunktidele liitmine-lahutamine), kättesaadav summa ja maksud, viirutus ja punane/roheline neto vahe.
+
+---
+
+# 1. etapi täiendus: kuidas piir tekib (haru `piir-selgitus`)
+
+Kontrollisime üle, kas "2 vanemat, mõlemad töötavad" ja "2 vanemat, töötab üks" peaksid leibkonna kogupalgana erinema. **Variandis 1 ei tohigi nad erineda.** Tulumaks on ühe ja kahe töötajaga peres erinev (üks või kaks maksuvaba tuluosa, nt 2026 kogupalgaga 3494 €: 615 € vs 461 €), aga kummaski peres on see kehtivas ja kodanikupalga süsteemis sama. Seega taandub see vahest välja. Ühtekuuluvusmaks on protsent kogu brutopalgast. Kontroll: ühe töötajaga peres 2362 € + teise täiskasvanu kodanikupalk 517 € = 2879 € = kehtiv neto. **Variandis 2** asendab ühtlane tulumaks maksuvaba tulu, seepärast on seal kahe töötajaga pere piir madalam.
+
+Muudatused:
+
+- **Kirjeldus** (`#tc-desc`): lause selle kohta, miks variandis 1 on ühe ja kahe töötajaga pere piir leibkonna palgana sama ja miks variandis 2 erineb.
+- **Lahtikirjutus "Kuidas piir tekib"** (`#tc-explain`, uus element mooduli 05-piir joonise all; vana HTML-i korral lisab JS selle ise). Vaikimisi näidatakse kalkulaatori leibkonda, diagrammi reale klõpsates (või Tab + Enter) seda rida. Valitud rida on raamitud. Sisu:
+  - tabel: mis toetused kodanikupalgaga lisanduvad ja kaovad (täiskasvanute ja laste kodanikupalk, lapsetoetus, lasterikka pere toetus, üksikvanema lapse toetus, elatisabi) ning toetusi kokku;
+  - esimese lapse näide: kui palju lapse kodanikupalk senisele laste rahale lisab. Kui see on alla veerandi lapse kodanikupalgast, öeldakse, et võit tuleb peaaegu ainult täiskasvanu kodanikupalgast;
+  - variant 1: toetusi kokku / ühtekuuluvusmaks = piir leibkonna palgana; iga lapse mõju piirile; lasterikka pere toetuse kadumise mõju (kui see kärbitakse);
+  - variant 2: lisamaks töötaja kohta piiri juures (ühtlane tulumaks − senine tulumaks) = lisanduvad toetused.
+- Näide (2026, eestkostja, 2 last): +517 € täiskasvanu, +1034 € laste kodanikupalk, −160 € lapsetoetus, −800 € elatisabi = +591 €. 591 / 29,59 % = 1997 €. Lapse kohta saab eestkostja praegu 480 € (80 € lapsetoetust + 400 € elatisabi), lapse kodanikupalk lisab vaid 37 € ehk piirile umbes 125 €. Kolmanda lapsega kaob lasterikka pere toetus 450 € (piir umbes 1521 € madalam), seepärast on 3 lapse korral piir 534 €.
+- SVG: read on `g.tc-row` (role="button", `aria-pressed`), joonis role="group".
+- JS-i viide `?v=20261205`.
+
+Test (`kalkulaator/test/piir.js` projektis): lisaks eelmistele kontrollidele vaikimisi valik, klõps, klaviatuur, toetusi kokku / määr = piir, variandi 1 ja 2 tekstid, `NaN` puudub. Kõik läbivad. Visuaalselt kontrollitud laiustel 820 ja 390 px.
+
+## TODO (hiljem)
+
+- Abikaasa kasutamata maksuvaba tulu ülekanne aastatel 2020–2023 (kuni 2160 € aastas, pere aastatulu kuni 50 400 €; alates 2024. aasta deklaratsioonist enam mitte, vt [EMTA](https://emta.ee/eraklient/maksud-ja-tasumine/maksusoodustused/maksusoodustuste-ulekandmine)). Mõjutaks ainult varianti 2 ja leibkonda "2 vanemat, töötab üks" (piir mõnevõrra madalam). Võimalik valikuna.

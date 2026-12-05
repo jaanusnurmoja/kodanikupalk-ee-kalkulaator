@@ -2907,6 +2907,7 @@ var MAINTENANCE_SUPPORT_MAX = {
   var LOSE = "#b3261e";
 
   var lastParams = null;
+  var selected = null; // { type, n }: rida, mille arvutust näidatakse (#tc-explain); null = kalkulaatori leibkond
   var lastSignature = "";
   var lastLayout = "wide";
   var bound = false;
@@ -3086,6 +3087,37 @@ var MAINTENANCE_SUPPORT_MAX = {
     return Infinity;
   }
 
+  /*
+    Piiri lahtikirjutus ühe leibkonna kohta (#tc-explain): mis toetused lisanduvad ja kaovad (G = vahe palga 0
+    juures) ning milline maksude vahe selle palga W juures ära sööb. Variant 1: maksude vahe = a * leibkonna palk,
+    piir = G / a. Variant 2: maksude vahe = töötajate arv * (f * W - senine tulumaks(W)).
+  */
+  function breakdown(p, t, n, s) {
+    var items = [];
+    var kids = childMoney(p, t, n, s);
+    if (t.adults * p.ubiAdult !== 0) {
+      items.push({ label: (t.adults === 2 ? "2 täiskasvanu kodanikupalk (2 × " + plainAmount(p.ubiAdult) + " €)" : "täiskasvanu kodanikupalk"), v: t.adults * p.ubiAdult });
+    }
+    var perChild = null;
+    if (n > 0 && p.childUbiOn) {
+      var b = getChildBenefits(p.year, n);
+      items.push({ label: "laste kodanikupalk (" + n + " × " + plainAmount(p.childUbiEach) + " €)", v: n * p.childUbiEach });
+      items.push({ label: "lapsetoetus kaob", v: -b.allowance });
+      if (b.largeFamily > 0 && !p.largeKept) items.push({ label: "lasterikka pere toetus kaob", v: -b.largeFamily });
+      if (kids.singleParent > 0) items.push({ label: "üksikvanema lapse toetus kaob", v: -kids.singleParent });
+      if (kids.alimony > 0) items.push({ label: "elatisabi kaob", v: -kids.alimony });
+      // Esimese lapse näide: kui palju lapse kodanikupalk senisele lisab
+      var first = getChildBenefits(p.year, 1).allowance;
+      var sp = t.singleParent ? SINGLE_PARENT_BENEFIT[p.year] || 0 : 0;
+      var al = n > 0 ? kids.alimony / n : 0;
+      perChild = { ubi: p.childUbiEach, allowance: first, singleParent: sp, alimony: al, gain: p.childUbiEach - first - sp - al };
+    }
+    var gain = items.reduce(function (sum, it) { return sum + it.v; }, 0);
+    var w = threshold(p, t, n, s);
+    var taxPerEarner = isFinite(w) && w > 0 ? netCurrent(p, w) - netUbiWork(p, w) : NaN;
+    return { t: t, n: n, items: items, gain: gain, perChild: perChild, w: w, taxPerEarner: taxPerEarner, tf: isFinite(w) ? taxFree(p, w) : NaN };
+  }
+
   /* ----- MUDEL ----- */
   function typeLabel(t, s, compact) {
     if (t.alimonyOption && s.alimony) return compact ? t.shortAlimony : t.labelAlimony;
@@ -3113,7 +3145,18 @@ var MAINTENANCE_SUPPORT_MAX = {
     var mine = calculatorType(p);
     var mineWage = threshold(p, mine, p.hhChildren, s);
     var wageLine = s.household ? p.wage * p.hhAdults : p.wage;
-    return { p: p, s: s, groups: groups, mine: mine, mineWage: mineWage, wageLine: wageLine };
+    // Lahtikirjutatav rida: klõpsatud rida, kui see on joonisel; muidu kalkulaatori leibkond
+    var pick = null;
+    if (selected !== null) {
+      groups.forEach(function (g) {
+        if (g.t.id === selected.type && selected.n >= g.t.minKids && selected.n <= s.maxKids) pick = { t: g.t, n: selected.n };
+      });
+    }
+    if (pick === null) pick = { t: mine, n: p.hhChildren };
+    return {
+      p: p, s: s, groups: groups, mine: mine, mineWage: mineWage, wageLine: wageLine,
+      pickKey: pick.t.id + ":" + pick.n, explain: breakdown(p, pick.t, pick.n, s),
+    };
   }
 
   /* ----- JOONIS (SVG) ----- */
@@ -3180,7 +3223,12 @@ var MAINTENANCE_SUPPORT_MAX = {
       y += L.headH - 6;
       g.rows.forEach(function (r) {
         var isMine = g.t.id + ":" + r.n === mineKey;
-        if (isMine) body += '<rect x="0" y="' + (y - 3) + '" width="' + L.width + '" height="' + L.rowH + '" fill="#e8f0f8"/>';
+        var isPick = g.t.id + ":" + r.n === m.pickKey;
+        var rowLabel = typeLabel(g.t, s, false) + ", " + kidsLabel(r.n) + ". Näita, kuidas piir tekib";
+        body += '<g class="tc-row" role="button" tabindex="0" data-type="' + g.t.id + '" data-n="' + r.n + '" aria-pressed="' + (isPick ? "true" : "false") +
+          '" aria-label="' + esc(rowLabel) + '">';
+        body += '<rect x="0" y="' + (y - 3) + '" width="' + L.width + '" height="' + L.rowH + '" fill="' + (isMine ? "#e8f0f8" : "#fff") + '" fill-opacity="' + (isMine ? 1 : 0) + '"/>';
+        if (isPick) body += '<rect x="0.75" y="' + (y - 2.25) + '" width="' + (L.width - 1.5) + '" height="' + (L.rowH - 1.5) + '" fill="none" stroke="' + ACCENT + '" stroke-width="1.5" rx="3"/>';
         body += text(x0 - 8, y + L.barH - 2, kidsLabel(r.n), { size: L.fLabel, anchor: "end", bold: isMine });
         body += '<rect x="' + x0 + '" y="' + y + '" width="' + (x1 - x0) + '" height="' + L.barH + '" rx="2" fill="#eef1f4"/>';
         var valueText;
@@ -3200,6 +3248,7 @@ var MAINTENANCE_SUPPORT_MAX = {
           valueText = r.v === Infinity ? "> " + eurText(s.household ? MAX_WAGE * g.t.earners : MAX_WAGE) : eurText(r.v);
         }
         body += text(x1 + 8, y + L.barH - 2, valueText, { size: L.fLabel, color: valueColor, bold: isMine });
+        body += "</g>";
         y += L.rowH;
       });
     });
@@ -3232,7 +3281,7 @@ var MAINTENANCE_SUPPORT_MAX = {
     var height = bottom + 40;
     var aria = "Brutopalk, millest allpool on leibkond kodanikupalgaga võitja, leibkonnatüübi ja laste arvu järgi";
     return (
-      '<svg class="tc-svg" viewBox="0 0 ' + L.width + " " + height + '" role="img" aria-label="' + esc(aria) + '" xmlns="http://www.w3.org/2000/svg">' +
+      '<svg class="tc-svg" viewBox="0 0 ' + L.width + " " + height + '" role="group" aria-label="' + esc(aria) + '" xmlns="http://www.w3.org/2000/svg">' +
       grid + body + marks + heads + markLabels + foot + "</svg>"
     );
   }
@@ -3277,6 +3326,12 @@ var MAINTENANCE_SUPPORT_MAX = {
         ", millest allpool on leibkonna netotulu kodanikupalgaga suurem kui kehtiva korra järgi. " +
         "Kahe töötava vanemaga peres on mõlemal sama palk. Mittetöötav vanem kehtivas süsteemis toetust ei saa, kodanikupalga korral saab ta täiskasvanu kodanikupalga."
     );
+    parts.push(
+      p.scenario === 2
+        ? "Variandis 2 asendab ühtlane tulumaks senise tulumaksu koos maksuvaba tuluga. Kahe töötajaga pere kaotab kaks maksuvaba tuluosa, ühe töötajaga pere ühe, seepärast on kahe töötajaga pere piir (leibkonna palgana kokku) madalam."
+        : "Variandis 1 jääb senine tulumaks alles. Ühe ja kahe töötajaga peres on tulumaks erinev (üks või kaks maksuvaba tuluosa), aga kummaski peres on see mõlemas süsteemis sama, seega piiri see ei mõjuta. " +
+          "Ühtekuuluvusmaks on protsent kogu brutopalgast, seepärast on leibkonna palgana kokku piir ühe ja kahe töötajaga peres sama."
+    );
     var b = CHILD_BENEFITS[p.year];
     var current = "Kehtiv kord " + p.year + ": ";
     if (b) current += "lapsetoetus " + plainAmount(b.child12) + " € (3. lapsest " + plainAmount(b.child3plus) + " €), lasterikka pere toetus " +
@@ -3301,6 +3356,87 @@ var MAINTENANCE_SUPPORT_MAX = {
     return parts.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("");
   }
 
+  function eurSigned(v) {
+    var r = Math.round(v);
+    return (r > 0 ? "+" : r < 0 ? "−" : "") + fmt(Math.abs(r)) + "\u00a0€";
+  }
+
+  function explainHtml(m) {
+    var p = m.p;
+    var e = m.explain;
+    var name = e.t.label ? typeLabel(e.t, m.s, false) : "1 täiskasvanu";
+    var h = '<h3 class="tc-explain-title">Kuidas piir tekib: ' + esc(name) + ", " + esc(kidsLabel(e.n)) + "</h3>";
+    h += '<p class="tc-explain-hint">Klõpsa diagrammi real, et näha selle leibkonna arvutust.</p>';
+    if (!e.items.length) {
+      h += "<p>Kodanikupalgaga ei lisandu sellele leibkonnale toetusi (täiskasvanud ega lapsed pole sihtrühmas), seega kaotab ta igal palgal.</p>";
+      return h;
+    }
+    h += '<table class="tc-explain-table"><caption>Toetused kodanikupalgaga võrreldes kehtiva korraga, € kuus</caption><tbody>';
+    e.items.forEach(function (it) {
+      h += "<tr><td>" + esc(it.label) + '</td><td class="' + (it.v < 0 ? "is-less" : "is-more") + '">' + esc(eurSigned(it.v)) + "</td></tr>";
+    });
+    h += '<tr class="tc-explain-sum"><td>Toetusi kokku</td><td class="' + (e.gain < 0 ? "is-less" : "is-more") + '">' + esc(eurSigned(e.gain)) + "</td></tr>";
+    h += "</tbody></table>";
+    if (!p.childUbiOn && e.n > 0) h += "<p>Lapsed pole sihtrühmas: laste toetused jäävad mõlemas süsteemis samaks ega mõjuta piiri.</p>";
+
+    var pc = e.perChild;
+    if (pc !== null) {
+      var lost = [plainAmount(pc.allowance) + " € lapsetoetust"];
+      if (pc.singleParent > 0) lost.push(plainAmount(pc.singleParent) + " € üksikvanema lapse toetust");
+      if (pc.alimony > 0) lost.push(plainAmount(pc.alimony) + " € elatisabi");
+      var lostSum = pc.allowance + pc.singleParent + pc.alimony;
+      var t = "Esimese lapse kohta saab leibkond praegu " + lost.join(" ja ") + (lost.length > 1 ? " (kokku " + plainAmount(lostSum) + " €)" : "") +
+        ". Lapse kodanikupalk " + plainAmount(pc.ubi) + " € lisab sellele " + eurSigned(pc.gain) + " kuus.";
+      if (pc.gain < 0.25 * pc.ubi) {
+        t += " Lapse kodanikupalk asendab peamiselt senist laste raha, seega tuleb leibkonna võit peaaegu ainult " +
+          (e.t.adults === 2 ? "kahe täiskasvanu" : "täiskasvanu") + " kodanikupalgast.";
+      }
+      h += "<p>" + esc(t) + "</p>";
+    }
+
+    var tax;
+    if (e.w === 0) {
+      tax = "Toetusi ei lisandu juurde, seega on leibkond kodanikupalgaga kaotaja igal palgal.";
+    } else if (e.w === Infinity) {
+      tax = "Lisanduvaid toetusi ei kata maksude vahe ka siis, kui töötaja brutopalk on " + eurText(MAX_WAGE) + ".";
+    } else if (!isFinite(e.w)) {
+      tax = "";
+    } else if (p.scenario === 2) {
+      tax = "Ühtlane tulumaks " + percentText(p.f) + " asendab senise tulumaksu" + (e.tf > 0 ? " ja maksuvaba tulu" : "") +
+        ", seega on töötaja maksud kodanikupalgaga suuremad ja vahe kasvab palgaga. Töötaja brutopalga " + eurText(e.w) +
+        " juures on lisamaks " + eurText(e.taxPerEarner) + (e.t.earners === 2 ? " töötaja kohta, kahe peale " + eurText(2 * e.taxPerEarner) : "") +
+        ". See on sama suur kui lisanduvad toetused: allpool seda palka jääb leibkonnale kodanikupalgaga rohkem, ülalpool vähem.";
+    } else {
+      var hh = e.w * e.t.earners;
+      tax = "Ühtekuuluvusmaks võtab iga brutopalga euro pealt " + (p.a * 100).toFixed(2).replace(".", ",") + " senti (tulumaks jääb mõlemas süsteemis samaks). " +
+        "Lisanduvad toetused " + eurText(e.gain) + " kuluvad maksuna ära leibkonna brutopalga " + fmt(e.gain) + " / " + percentText(p.a) + " = " + eurText(hh) +
+        " juures" + (e.t.earners === 2 ? " (2 × " + eurText(e.w) + ")" : "") + ". Allpool seda palka jääb leibkonnale kodanikupalgaga rohkem, ülalpool vähem.";
+      if (pc !== null) {
+        tax += " Iga laps nihutab piiri umbes " + eurSigned(pc.gain / p.a) + " võrra (" + fmt(pc.gain) + " / " + percentText(p.a) + ").";
+        var large = getChildBenefits(p.year, 3).largeFamily;
+        if (!p.largeKept && large > 0) {
+          tax += " Kolmanda lapsega kaob lasterikka pere toetus " + plainAmount(large) + " €, mis langetab piiri umbes " + eurText(large / p.a) +
+            " võrra (" + plainAmount(large) + " / " + percentText(p.a) + ").";
+        }
+      }
+    }
+    if (tax) h += "<p>" + esc(tax) + "</p>";
+    return h.replace(/(\d) (€|%)/g, "$1\u00a0$2"); // summa ja ühik samale reale
+  }
+
+  function explainBox() {
+    var box = el("tc-explain");
+    if (box !== null) return box;
+    var chart = el("tc-chart");
+    if (chart === null) return null;
+    box = document.createElement("div"); // vana mooduli HTML: lisa lahtikirjutuse ala joonise järele
+    box.id = "tc-explain";
+    box.className = "tc-explain";
+    box.setAttribute("aria-live", "polite");
+    chart.parentNode.insertBefore(box, chart.nextSibling);
+    return box;
+  }
+
   /* ----- JOONISTAMINE ----- */
   function layoutFor(box) {
     var w = box.clientWidth;
@@ -3322,7 +3458,7 @@ var MAINTENANCE_SUPPORT_MAX = {
     var s = readSettings();
     syncTypeLabels(s);
     var L = layoutFor(box);
-    var signature = JSON.stringify([lastParams, s, L.name]);
+    var signature = JSON.stringify([lastParams, s, L.name, selected]);
     if (!force && signature === lastSignature) return;
     lastSignature = signature;
     var p = lastParams;
@@ -3336,6 +3472,8 @@ var MAINTENANCE_SUPPORT_MAX = {
     }
     var m = buildModel(p, s);
     box.innerHTML = m.groups.length ? buildSvg(m, L) : '<p class="tc-empty">Vali vähemalt üks leibkonnatüüp.</p>';
+    var ex = explainBox();
+    if (ex !== null) ex.innerHTML = explainHtml(m);
     if (desc !== null) desc.innerHTML = describe(m);
     if (summary !== null) {
       var sent = summarySentence(m);
@@ -3353,6 +3491,21 @@ var MAINTENANCE_SUPPORT_MAX = {
       if (e.target && e.target.closest && e.target.closest(".tc-controls")) draw(false);
     });
     var box = el("tc-chart");
+    function pickRow(e) {
+      var row = e.target && e.target.closest ? e.target.closest(".tc-row") : null;
+      if (row === null) return false;
+      selected = { type: row.getAttribute("data-type"), n: parseInt(row.getAttribute("data-n"), 10) };
+      draw(false);
+      var again = box.querySelector('.tc-row[data-type="' + selected.type + '"][data-n="' + selected.n + '"]');
+      if (again !== null && e.type === "keydown" && again.focus) again.focus();
+      return true;
+    }
+    if (box !== null) {
+      box.addEventListener("click", pickRow);
+      box.addEventListener("keydown", function (e) {
+        if ((e.key === "Enter" || e.key === " ") && pickRow(e)) e.preventDefault();
+      });
+    }
     if (typeof ResizeObserver === "function" && box !== null) {
       observer = new ResizeObserver(function () {
         var before = lastLayout;

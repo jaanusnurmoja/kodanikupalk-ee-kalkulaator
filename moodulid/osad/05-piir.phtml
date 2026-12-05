@@ -27,6 +27,21 @@ if ($fabv == 'details')
   .threshold-chart-module .tc-chart { width: 100%; }
   .threshold-chart-module .tc-svg { display: block; width: 100%; height: auto; font-family: inherit; }
   .threshold-chart-module .tc-empty { margin: 12px 0; color: #595959; }
+  .threshold-chart-module .tc-row { cursor: pointer; }
+  .threshold-chart-module .tc-row:focus { outline: none; }
+  .threshold-chart-module .tc-row:focus-visible > rect:first-child { stroke: #1f4e79; stroke-width: 2; stroke-dasharray: 4 2; }
+  .threshold-chart-module .tc-explain { margin: 10px 0 12px; padding: 10px 14px; border: 1px solid #d5dbe3; border-radius: 6px; background: #fafbfc; font-size: 14px; line-height: 1.45; }
+  .threshold-chart-module .tc-explain:empty { display: none; }
+  .threshold-chart-module .tc-explain-title { margin: 0 0 2px; font-size: 1rem; font-weight: 700; }
+  .threshold-chart-module .tc-explain-hint { margin: 0 0 8px; font-size: 12.5px; color: #595959; }
+  .threshold-chart-module .tc-explain-table { width: auto; margin: 0 0 8px; border-collapse: collapse; }
+  .threshold-chart-module .tc-explain-table caption { caption-side: top; padding: 0 0 4px; text-align: left; color: #333; font-size: 13px; }
+  .threshold-chart-module .tc-explain-table td { padding: 2px 16px 2px 0; border-bottom: 1px solid #eceff3; vertical-align: top; }
+  .threshold-chart-module .tc-explain-table td + td { padding-right: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .threshold-chart-module .tc-explain-table .is-more { color: #1e6b24; }
+  .threshold-chart-module .tc-explain-table .is-less { color: #b3261e; }
+  .threshold-chart-module .tc-explain-sum td { border-bottom: 0; border-top: 1px solid #b8c0cc; font-weight: 700; }
+  .threshold-chart-module .tc-explain p { margin: 0 0 6px; }
   .threshold-chart-module .tc-desc { margin-top: 8px; font-size: 13px; line-height: 1.4; color: #333; }
   .threshold-chart-module .tc-desc p { margin: 0 0 6px; }
 </style>
@@ -38,7 +53,7 @@ if ($fabv == 'details')
   </span></a>
   </h2>
 
-  <p id="tc-comment" class="small mb-1 d-none">Tulp näitab brutopalka, millest <strong>allpool</strong> on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi. Mida pikem tulp, seda suurem osa sellistest leibkondadest võidab. Arvutus järgib kalkulaatori valikuid: kodanikupalga summa, sihtrühmad, kärped, maksumudel, töötuskindlustus, kogumispension ja maksuvaba tulu. Sinine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond sellise palga juures võitja.</p>
+  <p id="tc-comment" class="small mb-1 d-none">Tulp näitab brutopalka, millest <strong>allpool</strong> on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi. Mida pikem tulp, seda suurem osa sellistest leibkondadest võidab. Arvutus järgib kalkulaatori valikuid: kodanikupalga summa, sihtrühmad, kärped, maksumudel, töötuskindlustus, kogumispension ja maksuvaba tulu. Sinine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond sellise palga juures võitja. Reale klõpsates näed diagrammi all, kuidas selle leibkonna piir tekib.</p>
 
   <!-- Lause kalkulaatori leibkonna kohta (JS: 14. osa); peidetud, kuni on arvutatud -->
   <p id="tc-summary" class="tc-summary d-none" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -74,6 +89,8 @@ if ($fabv == 'details')
   </div>
 
   <div id="tc-chart" class="tc-chart"></div>
+  <!-- Valitud rea (vaikimisi kalkulaatori leibkonna) lahtikirjutus: toetuste vahe ja maksud (JS: 14. osa, explainHtml) -->
+  <div id="tc-explain" class="tc-explain" aria-live="polite"></div>
   <div id="tc-desc" class="tc-desc"></div>
 </div>
 
