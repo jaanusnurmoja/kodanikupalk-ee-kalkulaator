@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
       </noscript>
 
 
-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261205b"></script>
+      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261205c"></script>
 
       <script>checkPeople();</script>
 
@@ -575,6 +575,14 @@ if ($fabv == 'details')
   .family-chart-module .fc-note { font-size: 12px; color: #595959; }
   .family-chart-module .fc-chart { flex: 1 1 380px; min-width: 0; }
   .family-chart-module .fc-svg { display: block; width: 100%; height: auto; font-family: inherit; }
+  /* Diagrammi sildid on HTML-is SVG kohal (Google'i tõlge ei tõlgi SVG teksti; JS: "DIAGRAMMIDE SILDID HTML-IS").
+     Asukoht ja põhistiil tulevad JS-ist; siin ainult skaleerimine koos joonisega: 1 viewBox'i ühik = laius / --fc-vw. */
+  .family-chart-module .fc-labels { --fc-u: 1px; }
+  @supports (width: 1cqw) {
+    .family-chart-module .fc-stage { container-type: inline-size; }
+    .family-chart-module .fc-labels { --fc-u: calc(100cqw / var(--fc-vw)); }
+    .family-chart-module .fc-t { font-size: calc(var(--fc-fs) * var(--fc-u)) !important; }
+  }
 
   /* Maksumudeli valik: kitsas ekraanil diagrammi kohal kõrvuti nupud, piisavalt laial moodulil (>= 680 px) vasakul veerus
      üksteise all. Diagramm jääb alati >= 500 px laiaks (JS-is WIDE_MIN_PX), seega ei muutu tema "lai" paigutus:
