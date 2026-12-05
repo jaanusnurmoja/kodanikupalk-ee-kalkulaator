@@ -1,0 +1,232 @@
+diff --git a/media/calculator/ubiTaxCalcCompare.js b/media/calculator/ubiTaxCalcCompare.js
+index b038423..48a0c3d 100644
+--- a/media/calculator/ubiTaxCalcCompare.js
++++ b/media/calculator/ubiTaxCalcCompare.js
+@@ -3168,12 +3168,42 @@ var MAINTENANCE_SUPPORT_MAX = {
+     return 10 * pow;
+   }
+ 
+-  function text(x, y, s, o) {
+-    o = o || {};
++  /*
++    Joonise tekst on HTML-is, mitte SVG <text>-is, sest Google'i lehetõlge (07-bottom) SVG teksti ei tõlgi.
++    text() kogub sildid loendisse `out`; labelsHtml() paneb need SVG kohale kihti (.tc-labels), asukoht
++    protsentides viewBox'i suhtes. Kirjasuurus on viewBox'i ühikutes (--tc-fs) ja skaleerub koos joonisega
++    mooduli CSS-i abil (konteineripäringu ühik cqw); ilma selle CSS-ita jääb suurus pikslitesse.
++    Silt ei püüa klõpse (pointer-events: none), seega rea valik (.tc-row) toimib endiselt SVG-s.
++  */
++  function text(out, x, y, s, o) {
++    out.push({ x: Number(x), y: Number(y), s: String(s), o: o || {} });
++  }
++
++  var SHIFT = { start: "0", middle: "-50%", end: "-100%" };
++  // valge "serv" (nagu SVG stroke): katab sildi taha jäävad jooned
++  var HALO = "-1.5px -1.5px 0 #fff,1.5px -1.5px 0 #fff,-1.5px 1.5px 0 #fff,1.5px 1.5px 0 #fff,0 -1.5px 0 #fff,0 1.5px 0 #fff,-1.5px 0 0 #fff,1.5px 0 0 #fff";
++
++  function pct(v) {
++    return (Math.round(v * 100000) / 1000) + "%";
++  }
++
++  function labelsHtml(list, L, height) {
++    var html = list
++      .map(function (t) {
++        var o = t.o;
++        var size = o.size || 12;
++        // y on SVG-s põhijoon: nihutame sildi 0,8 rea võrra üles, et tähtede alus jääks samale kohale
++        return (
++          '<span class="tc-t" style="position:absolute;left:' + pct(t.x / L.width) + ";top:" + pct(t.y / height) +
++          ";transform:translate(" + SHIFT[o.anchor || "start"] + ",-0.8em);white-space:nowrap;line-height:1;" +
++          "--tc-fs:" + size + ";font-size:" + size + "px;color:" + (o.color || "#1f1f1f") +
++          (o.bold ? ";font-weight:700" : "") + (o.halo ? ";text-shadow:" + HALO : "") + '">' + esc(t.s) + "</span>"
++        );
++      })
++      .join("");
+     return (
+-      '<text x="' + x + '" y="' + y + '" font-size="' + (o.size || 12) + '" text-anchor="' + (o.anchor || "start") + '" fill="' +
+-      (o.color || "#1f1f1f") + '"' + (o.bold ? ' font-weight="700"' : "") +
+-      (o.halo ? ' stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"' : "") + ">" + esc(s) + "</text>"
++      '<div class="tc-labels" style="position:absolute;inset:0;pointer-events:none;--tc-vw:' + L.width + '" aria-hidden="true">' +
++      html + "</div>"
+     );
+   }
+ 
+@@ -3213,13 +3243,14 @@ var MAINTENANCE_SUPPORT_MAX = {
+     var top = 8 + labelRows * 13 + 4;
+     var y = top;
+     var body = "";
+-    var heads = ""; // rühmade pealkirjad joonistatakse viimasena (valge servaga üle joonte)
++    var heads = ""; // rühmade värviruudud joonistatakse viimasena (üle joonte)
++    var labels = []; // kõik tekstid (HTML-kihis, vt text())
+     var mineKey = m.mine.id + ":" + p.hhChildren;
+ 
+     m.groups.forEach(function (g) {
+       y += 6;
+       heads += '<rect x="2" y="' + (y + 4) + '" width="11" height="11" rx="2" fill="' + g.t.color + '"/>';
+-      heads += text(19, y + 14, typeLabel(g.t, s, compact), { size: L.fHead, bold: true, halo: true });
++      text(labels, 19, y + 14, typeLabel(g.t, s, compact), { size: L.fHead, bold: true, halo: true });
+       y += L.headH - 6;
+       g.rows.forEach(function (r) {
+         var isMine = g.t.id + ":" + r.n === mineKey;
+@@ -3229,7 +3260,7 @@ var MAINTENANCE_SUPPORT_MAX = {
+           '" aria-label="' + esc(rowLabel) + '">';
+         body += '<rect x="0" y="' + (y - 3) + '" width="' + L.width + '" height="' + L.rowH + '" fill="' + (isMine ? "#e8f0f8" : "#fff") + '" fill-opacity="' + (isMine ? 1 : 0) + '"/>';
+         if (isPick) body += '<rect x="0.75" y="' + (y - 2.25) + '" width="' + (L.width - 1.5) + '" height="' + (L.rowH - 1.5) + '" fill="none" stroke="' + ACCENT + '" stroke-width="1.5" rx="3"/>';
+-        body += text(x0 - 8, y + L.barH - 2, kidsLabel(r.n), { size: L.fLabel, anchor: "end", bold: isMine });
++        text(labels, x0 - 8, y + L.barH - 2, kidsLabel(r.n), { size: L.fLabel, anchor: "end", bold: isMine });
+         body += '<rect x="' + x0 + '" y="' + y + '" width="' + (x1 - x0) + '" height="' + L.barH + '" rx="2" fill="#eef1f4"/>';
+         var valueText;
+         var valueColor = "#1f1f1f";
+@@ -3247,7 +3278,7 @@ var MAINTENANCE_SUPPORT_MAX = {
+             '"><title>' + esc(tip) + "</title></rect>";
+           valueText = r.v === Infinity ? "> " + eurText(s.household ? MAX_WAGE * g.t.earners : MAX_WAGE) : eurText(r.v);
+         }
+-        body += text(x1 + 8, y + L.barH - 2, valueText, { size: L.fLabel, color: valueColor, bold: isMine });
++        text(labels, x1 + 8, y + L.barH - 2, valueText, { size: L.fLabel, color: valueColor, bold: isMine });
+         body += "</g>";
+         y += L.rowH;
+       });
+@@ -3258,31 +3289,31 @@ var MAINTENANCE_SUPPORT_MAX = {
+     for (var v = 0; v <= axisMax + 0.5; v += step) {
+       var gx = sc(v).toFixed(1);
+       grid += line(gx, top, gx, bottom, "#e3e6ea");
+-      grid += text(gx, bottom + 14, fmt(v), { size: L.fSmall, anchor: "middle", color: "#595959" });
++      text(labels, gx, bottom + 14, fmt(v), { size: L.fSmall, anchor: "middle", color: "#595959" });
+     }
+     var marks = "";
+-    var markLabels = "";
+     var row = 0;
+     refs.forEach(function (r) {
+       var rx = sc(r.v).toFixed(1);
+       var ly = 8 + (row + 1) * 13 - 2;
+       marks += line(rx, ly + 3, rx, bottom, "#8a8a8a", "3 3");
+-      markLabels += text(rx, ly, r.label + " " + fmt(r.v), { size: L.fSmall, anchor: anchorFor(rx, L), color: "#595959", halo: true });
++      text(labels, rx, ly, r.label + " " + fmt(r.v), { size: L.fSmall, anchor: anchorFor(rx, L), color: "#595959", halo: true });
+       row++;
+     });
+     if (showWage) {
+       var wx = sc(m.wageLine).toFixed(1);
+       var wy = 8 + (row + 1) * 13 - 2;
+       marks += line(wx, wy + 3, wx, bottom, ACCENT, "", 1.5);
+-      markLabels += text(wx, wy, "kalkulaatori palk " + fmt(m.wageLine), { size: L.fSmall, anchor: anchorFor(wx, L), color: ACCENT, bold: true, halo: true });
++      text(labels, wx, wy, "kalkulaatori palk " + fmt(m.wageLine), { size: L.fSmall, anchor: anchorFor(wx, L), color: ACCENT, bold: true, halo: true });
+     }
+     var axisTitle = s.household ? "leibkonna brutopalk kokku, € kuus" : "brutopalk töötava täiskasvanu kohta, € kuus";
+-    var foot = text((x0 + x1) / 2, bottom + 31, axisTitle, { size: L.fSmall, anchor: "middle", color: "#595959" });
++    text(labels, (x0 + x1) / 2, bottom + 31, axisTitle, { size: L.fSmall, anchor: "middle", color: "#595959" });
+     var height = bottom + 40;
+     var aria = "Brutopalk, millest allpool on leibkond kodanikupalgaga võitja, leibkonnatüübi ja laste arvu järgi";
+     return (
++      '<div class="tc-stage" style="position:relative">' +
+       '<svg class="tc-svg" viewBox="0 0 ' + L.width + " " + height + '" role="group" aria-label="' + esc(aria) + '" xmlns="http://www.w3.org/2000/svg">' +
+-      grid + body + marks + heads + markLabels + foot + "</svg>"
++      grid + body + marks + heads + "</svg>" + labelsHtml(labels, L, height) + "</div>"
+     );
+   }
+ 
+@@ -3445,10 +3476,16 @@ var MAINTENANCE_SUPPORT_MAX = {
+     return LAYOUTS[lastLayout];
+   }
+ 
++  // Kirjutab sildi üle ainult siis, kui eestikeelne algtekst muutub; muidu jääks Google'i tõlge iga joonistusega ära
+   function syncTypeLabels(s) {
+     TYPES.forEach(function (t) {
+       var span = document.querySelector('[data-tc-type-label="' + t.id + '"]');
+-      if (span !== null) span.textContent = typeLabel(t, s, false);
++      if (span === null) return;
++      var label = typeLabel(t, s, false);
++      var source = span.getAttribute("data-tc-source");
++      if (source === null) source = span.textContent; // esimene kord: lehe HTML-i tekst
++      if (label !== source) span.textContent = label;
++      span.setAttribute("data-tc-source", label);
+     });
+   }
+ 
+diff --git a/moodulid/kalkulaator-uus.phtml b/moodulid/kalkulaator-uus.phtml
+index 6a299e4..4c7653b 100644
+--- a/moodulid/kalkulaator-uus.phtml
++++ b/moodulid/kalkulaator-uus.phtml
+@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
+       </noscript>
+ 
+ 
+-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261205"></script>
++      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261205b"></script>
+ 
+       <script>checkPeople();</script>
+ 
+@@ -1078,6 +1078,14 @@ if ($fabv == 'details')
+   .threshold-chart-module .tc-opts .tc-select { display: flex; align-items: center; gap: 0; margin: 0; }
+   .threshold-chart-module .tc-chart { width: 100%; }
+   .threshold-chart-module .tc-svg { display: block; width: 100%; height: auto; font-family: inherit; }
++  /* Joonise sildid on HTML-is SVG kohal (Google'i tõlge ei tõlgi SVG teksti). Asukoht ja põhistiil tulevad JS-ist
++     (style-atribuut); siin ainult skaleerimine koos joonisega: 1 viewBox'i ühik = konteineri laius / --tc-vw. */
++  .threshold-chart-module .tc-labels { --tc-u: 1px; }
++  @supports (width: 1cqw) {
++    .threshold-chart-module .tc-stage { container-type: inline-size; }
++    .threshold-chart-module .tc-labels { --tc-u: calc(100cqw / var(--tc-vw)); }
++    .threshold-chart-module .tc-t { font-size: calc(var(--tc-fs) * var(--tc-u)) !important; }
++  }
+   .threshold-chart-module .tc-empty { margin: 12px 0; color: #595959; }
+   .threshold-chart-module .tc-row { cursor: pointer; }
+   .threshold-chart-module .tc-row:focus { outline: none; }
+diff --git a/moodulid/osad/01-top.phtml b/moodulid/osad/01-top.phtml
+index 7bddba6..240221e 100644
+--- a/moodulid/osad/01-top.phtml
++++ b/moodulid/osad/01-top.phtml
+@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
+       </noscript>
+ 
+ 
+-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261205"></script>
++      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261205b"></script>
+ 
+       <script>checkPeople();</script>
+ 
+diff --git a/moodulid/osad/05-piir.phtml b/moodulid/osad/05-piir.phtml
+index e8d08ed..8131824 100644
+--- a/moodulid/osad/05-piir.phtml
++++ b/moodulid/osad/05-piir.phtml
+@@ -26,6 +26,14 @@ if ($fabv == 'details')
+   .threshold-chart-module .tc-opts .tc-select { display: flex; align-items: center; gap: 0; margin: 0; }
+   .threshold-chart-module .tc-chart { width: 100%; }
+   .threshold-chart-module .tc-svg { display: block; width: 100%; height: auto; font-family: inherit; }
++  /* Joonise sildid on HTML-is SVG kohal (Google'i tõlge ei tõlgi SVG teksti). Asukoht ja põhistiil tulevad JS-ist
++     (style-atribuut); siin ainult skaleerimine koos joonisega: 1 viewBox'i ühik = konteineri laius / --tc-vw. */
++  .threshold-chart-module .tc-labels { --tc-u: 1px; }
++  @supports (width: 1cqw) {
++    .threshold-chart-module .tc-stage { container-type: inline-size; }
++    .threshold-chart-module .tc-labels { --tc-u: calc(100cqw / var(--tc-vw)); }
++    .threshold-chart-module .tc-t { font-size: calc(var(--tc-fs) * var(--tc-u)) !important; }
++  }
+   .threshold-chart-module .tc-empty { margin: 12px 0; color: #595959; }
+   .threshold-chart-module .tc-row { cursor: pointer; }
+   .threshold-chart-module .tc-row:focus { outline: none; }
+diff --git a/muudatused/MUUDATUSED-piir.md b/muudatused/MUUDATUSED-piir.md
+index c48bef9..0491636 100644
+--- a/muudatused/MUUDATUSED-piir.md
++++ b/muudatused/MUUDATUSED-piir.md
+@@ -117,3 +117,24 @@ Test (`kalkulaator/test/piir.js` projektis): lisaks eelmistele kontrollidele vai
+ ## TODO (hiljem)
+ 
+ - Abikaasa kasutamata maksuvaba tulu ülekanne aastatel 2020–2023 (kuni 2160 € aastas, pere aastatulu kuni 50 400 €; alates 2024. aasta deklaratsioonist enam mitte, vt [EMTA](https://emta.ee/eraklient/maksud-ja-tasumine/maksusoodustused/maksusoodustuste-ulekandmine)). Mõjutaks ainult varianti 2 ja leibkonda "2 vanemat, töötab üks" (piir mõnevõrra madalam). Võimalik valikuna.
++
++---
++
++# Piiri diagrammi tekst Google'i tõlkes (haru `piir-tolge`)
++
++**Probleem:** saidi Google'i tõlge (moodul 07-bottom, `googtrans` küpsis) ei tõlgi SVG `<text>` elemente, seega jäid piiri diagrammi sildid inglise jm keeles eestikeelseks.
++
++**Lahendus:** kõik joonise tekstid on nüüd HTML-is, SVG kohal eraldi kihis. Tulbad, jooned ja ruudustik jäävad SVG-sse.
++
++- `buildSvg` (14. osa) tagastab `div.tc-stage` = SVG + `div.tc-labels`. `text(out, x, y, s, o)` kogub sildid loendisse, `labelsHtml()` paigutab need protsentides viewBox'i suhtes (`left`/`top`, nihe `translate(0 | -50% | -100%, -0.8em)` vastavalt `text-anchor`'ile; −0,8em viib põhijoone SVG `y` peale).
++- HTML-is on: rühmade pealkirjad (leibkonnatüübid), laste arv ridade ees, väärtused (`1747 €`, „kaotab igal palgal“, „> 30 000 €“), telje numbrid ja pealkiri, võrdlusjoonte sildid (alampalk, mediaan, keskmine, kalkulaatori palk).
++- Kirjasuurus skaleerub koos joonisega: mooduli CSS-is `container-type: inline-size` ja `--tc-u: calc(100cqw / viewBox'i laius)`; ilma cqw-toeta brauseris jääb suurus pikslitesse (nagu viewBox'i ühik).
++- Silt ei püüa klõpse (`pointer-events: none`), seega rea valik ja klaviatuur toimivad SVG ridadel nagu enne. Kiht on `aria-hidden`, sest read on SVG-s `aria-label`'iga.
++- Valge serv (endine SVG `stroke`) on nüüd `text-shadow`: katab pealkirja taha jäävad jooned.
++- Leibkonnatüüpide sildid valikutes (`data-tc-type-label`) kirjutatakse üle ainult siis, kui eestikeelne tekst muutub (elatisabi märkeruut). Muidu kaotaks iga uus joonistus Google'i tõlke.
++- Sildid (positsioon, värv, paksus, serv) on JS-is `style`-atribuudis, nii et uus JS vana mooduli HTML-iga näeb õige välja (ainult kirjasuurus ei skaleeru).
++- JS-i viide `?v=20261205b`.
++
++Ei tõlgita endiselt: tulba hõljuksilt (SVG `<title>`) ja ekraanilugeja `aria-label` (Google ei tõlgi atribuute). Leibkonna sissetuleku diagramm (moodul 03, 10. osa) kasutab selles koodivaras samuti SVG teksti; vajadusel saab sinna sama lahenduse.
++
++Test: lisaks eelmistele kontrollidele SVG-s pole `<text>` elemente, sildikiht on olemas ja läbipaistev klõpsudele, sildid on HTML-is, tõlgitud tüübisilt (`<font>`-iga, nagu Google selle asendab) jääb pärast uut joonistust alles. Kõik läbivad. Visuaalselt kontrollitud laiustel 820 ja 390 px (sama pilt mis enne) ning ingliskeelse tõlke imitatsiooniga (pikemad sildid mahuvad).

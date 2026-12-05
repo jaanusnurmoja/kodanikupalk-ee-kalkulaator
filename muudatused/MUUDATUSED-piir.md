@@ -117,3 +117,24 @@ Test (`kalkulaator/test/piir.js` projektis): lisaks eelmistele kontrollidele vai
 ## TODO (hiljem)
 
 - Abikaasa kasutamata maksuvaba tulu ülekanne aastatel 2020–2023 (kuni 2160 € aastas, pere aastatulu kuni 50 400 €; alates 2024. aasta deklaratsioonist enam mitte, vt [EMTA](https://emta.ee/eraklient/maksud-ja-tasumine/maksusoodustused/maksusoodustuste-ulekandmine)). Mõjutaks ainult varianti 2 ja leibkonda "2 vanemat, töötab üks" (piir mõnevõrra madalam). Võimalik valikuna.
+
+---
+
+# Piiri diagrammi tekst Google'i tõlkes (haru `piir-tolge`)
+
+**Probleem:** saidi Google'i tõlge (moodul 07-bottom, `googtrans` küpsis) ei tõlgi SVG `<text>` elemente, seega jäid piiri diagrammi sildid inglise jm keeles eestikeelseks.
+
+**Lahendus:** kõik joonise tekstid on nüüd HTML-is, SVG kohal eraldi kihis. Tulbad, jooned ja ruudustik jäävad SVG-sse.
+
+- `buildSvg` (14. osa) tagastab `div.tc-stage` = SVG + `div.tc-labels`. `text(out, x, y, s, o)` kogub sildid loendisse, `labelsHtml()` paigutab need protsentides viewBox'i suhtes (`left`/`top`, nihe `translate(0 | -50% | -100%, -0.8em)` vastavalt `text-anchor`'ile; −0,8em viib põhijoone SVG `y` peale).
+- HTML-is on: rühmade pealkirjad (leibkonnatüübid), laste arv ridade ees, väärtused (`1747 €`, „kaotab igal palgal“, „> 30 000 €“), telje numbrid ja pealkiri, võrdlusjoonte sildid (alampalk, mediaan, keskmine, kalkulaatori palk).
+- Kirjasuurus skaleerub koos joonisega: mooduli CSS-is `container-type: inline-size` ja `--tc-u: calc(100cqw / viewBox'i laius)`; ilma cqw-toeta brauseris jääb suurus pikslitesse (nagu viewBox'i ühik).
+- Silt ei püüa klõpse (`pointer-events: none`), seega rea valik ja klaviatuur toimivad SVG ridadel nagu enne. Kiht on `aria-hidden`, sest read on SVG-s `aria-label`'iga.
+- Valge serv (endine SVG `stroke`) on nüüd `text-shadow`: katab pealkirja taha jäävad jooned.
+- Leibkonnatüüpide sildid valikutes (`data-tc-type-label`) kirjutatakse üle ainult siis, kui eestikeelne tekst muutub (elatisabi märkeruut). Muidu kaotaks iga uus joonistus Google'i tõlke.
+- Sildid (positsioon, värv, paksus, serv) on JS-is `style`-atribuudis, nii et uus JS vana mooduli HTML-iga näeb õige välja (ainult kirjasuurus ei skaleeru).
+- JS-i viide `?v=20261205b`.
+
+Ei tõlgita endiselt: tulba hõljuksilt (SVG `<title>`) ja ekraanilugeja `aria-label` (Google ei tõlgi atribuute). Leibkonna sissetuleku diagramm (moodul 03, 10. osa) kasutab selles koodivaras samuti SVG teksti; vajadusel saab sinna sama lahenduse.
+
+Test: lisaks eelmistele kontrollidele SVG-s pole `<text>` elemente, sildikiht on olemas ja läbipaistev klõpsudele, sildid on HTML-is, tõlgitud tüübisilt (`<font>`-iga, nagu Google selle asendab) jääb pärast uut joonistust alles. Kõik läbivad. Visuaalselt kontrollitud laiustel 820 ja 390 px (sama pilt mis enne) ning ingliskeelse tõlke imitatsiooniga (pikemad sildid mahuvad).
