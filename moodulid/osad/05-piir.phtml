@@ -26,6 +26,14 @@ if ($fabv == 'details')
   .threshold-chart-module .tc-opts .tc-select { display: flex; align-items: center; gap: 0; margin: 0; }
   .threshold-chart-module .tc-chart { width: 100%; }
   .threshold-chart-module .tc-svg { display: block; width: 100%; height: auto; font-family: inherit; }
+  /* Joonise sildid on HTML-is SVG kohal (Google'i tõlge ei tõlgi SVG teksti). Asukoht ja põhistiil tulevad JS-ist
+     (style-atribuut); siin ainult skaleerimine koos joonisega: 1 viewBox'i ühik = konteineri laius / --tc-vw. */
+  .threshold-chart-module .tc-labels { --tc-u: 1px; }
+  @supports (width: 1cqw) {
+    .threshold-chart-module .tc-stage { container-type: inline-size; }
+    .threshold-chart-module .tc-labels { --tc-u: calc(100cqw / var(--tc-vw)); }
+    .threshold-chart-module .tc-t { font-size: calc(var(--tc-fs) * var(--tc-u)) !important; }
+  }
   .threshold-chart-module .tc-empty { margin: 12px 0; color: #595959; }
   .threshold-chart-module .tc-row { cursor: pointer; }
   .threshold-chart-module .tc-row:focus { outline: none; }
