@@ -151,3 +151,49 @@ Leibkonna sissetuleku diagrammil (moodul 03, JS 10. osa) olid tulpade sildid ("T
 - JS-i viide `?v=20261205c`.
 
 Test: pere diagrammil pole SVG-s `<text>` elemente, sildid ("Neto: 2026", "Brutopalk…", "€ kuus, kogu leibkond") on HTML-kihis, `NaN` puudub; piiri testid ja 144 leibkonna võrdlust läbivad. Pilt Chromiumis laiustel 820 ja 390 px on sama mis enne; ingliskeelse tõlke imitatsioon mahub.
+
+---
+
+# 2. etapp: võrdlus kehtivaga (haru `piir-vordlus`)
+
+Piiri mooduli valikutes on uus märkeruut **„Võrdle kehtivaga“** (`#tc-compare`). Selle sisselülitamisel:
+
+- Iga rea (leibkonnatüüp × laste arv) kohta on **kaks tulpa**: ülemine, heledam on kehtiv kord ja alumine kodanikupalgaga. Summad on € kuus **kogu leibkonna** kohta valitud palga juures.
+- **„Näita palgaga“** (`#tc-wage-mode`):
+  - kalkulaatori palk (vaikimisi; lisasin ise, et diagramm järgiks kalkulaatorit ka siin);
+  - alampalk, mediaanpalk, keskmine palk (Fabriku lähteandmetest);
+  - oma summa (`#tc-own`);
+  - piir ± summa: iga rea oma piir pluss või miinus `#tc-offset`, noolte ▼▲ samm 100 €. Lahtrisse võib kirjutada ka oma summa. Nulliga on tulbad võrdsed: vahe 0 €.
+- Valitud palk on alati **töötava täiskasvanu brutopalk**. Kahe töötajaga peres teenivad mõlemad sama palju. Piiri ühiku valik (`#tc-unit`) on võrdluse ajal välja lülitatud.
+- **Tulba osad** (`compareSegments`):
+  - leibkonna värv: kättesaadav netotulu = tööandjalt saadav neto + toetused / kodanikupalk;
+  - hall: maksud ja maksed (tulumaks ja ühtekuuluvusmaks, kalkulaatoris valitud korral ka töötaja töötuskindlustus ja kogumispension);
+  - sama värv mustalt viirutatud: toetuste osa, mis jääb tööandjalt saadava neto ja brutopalga vahele ehk katab osa maksudest. Brutopalgast suurem osa on puhast värvi;
+  - kodanikupalga tulbas vahe kehtiva korra kättesaadava summaga: **roheline** (rohkem) või **punane** (vähem). Brutopalga sees on see viirutatud, väljaspool puhas;
+  - tume kriips: brutopalga lõpp.
+- Tulba järel on kättesaadav summa. Paremas veerus on vahe kehtivaga (kitsas vaates ilma €-märgita ja kodanikupalga summata).
+- Kohal on HTML-legend (`#tc-legend`, tõlgitav) ja joonise kohal pealdis, nt „Palk: keskmine palk 2 126 € töötava täiskasvanu kohta“.
+- **Lahtikirjutuses** (`#tc-explain`) on esimesena tabel valitud rea kohta: brutopalk, maksud ja maksed, tööandjalt kätte, toetused ja kodanikupalk, kättesaadav kokku, kehtiv / kodanikupalgaga / vahe. Selle all on lause, kui suure osa maksudest toetused katavad, ja kui palju ületab kättesaadav summa brutopalga. Selle järel on endine „Kuidas piir tekib“.
+- Valikute näitamine ja peitmine käib ainult `hidden`/`disabled` atribuutidega; tekste üle ei kirjutata, seega Google'i tõlge jääb alles.
+
+Uus JS (14. osa): `systems()`, `compareWage()`, `compareSegments()`, `buildCompareSvg()`, `compareBar()`, `hatchDefs()`, `wageCaption()`, `compareHtml()`, `syncCompareControls()`, `stepOffset()`, `COMPARE_LAYOUTS`. Testimiseks `window.thresholdCompareFor(tüüp, lapsi, palk)`. JS-i viide `?v=20261206`. Vana mooduli HTML uue JS-iga: võrdlust pole (märkeruut puudub), muu toimib.
+
+Test (`kalkulaator/test/piir.js`):
+
+- Kehtiva korra ja kodanikupalga kättesaadav summa = kalkulaatori tabeli `netwage_std` ja `totalnet` (2026 ja 2023, variant 1 ja 2, 1–2 täiskasvanut, 0/1/3 last, palk 900 / 1800 / 3500): 60 juhtu, suurim vahe 0,000 €.
+- Tulba lõigud kõigi tüüpide, 1/2/4 lapse ja palga 0–5000 € juures:
+  - kättesaadav pikkus = A;
+  - viirutatud osa = min(A, bruto) − tööandja neto;
+  - punane / roheline = vahe;
+  - katmata maksud;
+  - viirutus ainult brutopalga sees;
+  - lõigud on järjest.
+- Kasutajaliides:
+  - legend, valikud, ühiku väljalülitus, kaks tulpa rea kohta, mustrid, SVG-s pole teksti;
+  - keskmine palk, oma summa;
+  - piir ± 0 → kõik vahed 0, +100 € → kõik kaotavad, −100 € → võidavad;
+  - väljalülitamine.
+
+Kõik läbivad. Visuaalselt kontrollitud laiustel 820 ja 390 px.
+
+Võimalikud edasiarendused: slaider noolte kõrvale, vahe protsendina, võrdlusrežiimis ka võrdlusjooned (alampalk jm leibkonna bruto teljel).
