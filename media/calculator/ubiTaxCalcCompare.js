@@ -1905,6 +1905,56 @@ function initializeCalculator() {
 
 
 /* ---------------------------------------------------------------------------
+ * DIAGRAMMIDE SILDID HTML-IS (kasutavad 10. ja 14. osa)
+ *
+ *   Google'i lehetõlge (moodul KalkulaatorV3-bottom) ei tõlgi SVG <text> elemente. Seepärast joonistavad
+ *   diagrammid SVG-sse ainult tulbad ja jooned; tekstid kogutakse loendisse ({ x, y, s, o }: koordinaadid
+ *   viewBox'i ühikutes, y = põhijoon nagu SVG-s) ja chartStageHtml() paneb need SVG kohale HTML-kihti.
+ *   Asukoht on protsentides, kirjasuurus viewBox'i ühikutes (--<p>-fs). Mooduli CSS skaleerib selle koos
+ *   joonisega (container-type + cqw); ilma selle CSS-ita jääb suurus pikslitesse. Kiht ei püüa klõpse ja on
+ *   ekraanilugejale peidetud (SVG-l on oma aria-label).
+ *   o: size, anchor ("start" | "middle" | "end"), color, bold, halo (valge serv, katab taha jäävad jooned).
+ * ------------------------------------------------------------------------- */
+var CHART_LABEL_SHIFT = { start: "0", middle: "-50%", end: "-100%" };
+var CHART_LABEL_HALO =
+  "-1.5px -1.5px 0 #fff,1.5px -1.5px 0 #fff,-1.5px 1.5px 0 #fff,1.5px 1.5px 0 #fff,0 -1.5px 0 #fff,0 1.5px 0 #fff,-1.5px 0 0 #fff,1.5px 0 0 #fff";
+
+function chartLabelEsc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function chartLabelPct(v) {
+  return Math.round(v * 100000) / 1000 + "%";
+}
+
+function chartLabelSpan(prefix, t, width, height) {
+  var o = t.o || {};
+  var size = o.size || 12;
+  // −0,8em: span'i ülaserv põhijoonest kõrgemale, et tähtede alus jääks SVG y peale
+  return (
+    '<span class="' + prefix + '-t" style="position:absolute;left:' + chartLabelPct(t.x / width) + ";top:" + chartLabelPct(t.y / height) +
+    ";transform:translate(" + CHART_LABEL_SHIFT[o.anchor || "start"] + ",-0.8em);white-space:nowrap;line-height:1;" +
+    "--" + prefix + "-fs:" + size + ";font-size:" + size + "px;color:" + (o.color || "#1f1f1f") +
+    (o.bold ? ";font-weight:700" : "") + (o.halo ? ";text-shadow:" + CHART_LABEL_HALO : "") + '">' + chartLabelEsc(t.s) + "</span>"
+  );
+}
+
+// SVG + sildikiht ühes ümbrises (<prefix>-stage); prefix = mooduli CSS-i eesliide (fc, tc)
+function chartStageHtml(prefix, svg, labels, width, height) {
+  var spans = labels
+    .map(function (t) {
+      return chartLabelSpan(prefix, t, width, height);
+    })
+    .join("");
+  return (
+    '<div class="' + prefix + '-stage" style="position:relative">' + svg +
+    '<div class="' + prefix + '-labels" style="position:absolute;inset:0;pointer-events:none;--' + prefix + "-vw:" + width + '" aria-hidden="true">' +
+    spans + "</div></div>"
+  );
+}
+
+
+/* ---------------------------------------------------------------------------
  * 10. LEIBKONNA KUISE SISSETULEKU DIAGRAMM
  *     (moodul "KalkulaatorV3M (4)" failis kalkulaator-uus.phtml; eeskujuks horisontaalsed virnatulbad)
  *
@@ -2251,13 +2301,10 @@ function initializeCalculator() {
     return 10 * mag;
   }
 
-  function svgText(x, y, s, o) {
+  // Tekst kogutakse loendisse ja joonistatakse HTML-ina SVG kohale (vt "DIAGRAMMIDE SILDID HTML-IS")
+  function svgText(out, x, y, s, o) {
     o = o || {};
-    return (
-      '<text x="' + x + '" y="' + y + '" font-size="' + (o.size || 13) + '" text-anchor="' + (o.anchor || "start") + '"' +
-      (o.bold ? ' font-weight="700"' : "") +
-      ' fill="' + (o.fill || "#262626") + '">' + esc(s) + "</text>"
-    );
+    out.push({ x: Number(x), y: Number(y), s: String(s), o: { size: o.size || 13, anchor: o.anchor, bold: o.bold, color: o.fill || "#262626" } });
   }
 
   // Tulba silt ridadeks (kuni 2); " €" seotakse eelneva numbriga, et summat ei lõhutaks.
@@ -2273,18 +2320,17 @@ function initializeCalculator() {
     return i < words.length ? [first, words.slice(i).join(" ")] : [first];
   }
 
-  function svgLabel(x, cy, lines, L) {
+  function svgLabel(out, x, cy, lines, L) {
     var lh = L.fLabel * 1.15;
     var first = cy - ((lines.length - 1) * lh) / 2 + L.fLabel * 0.35;
-    return lines
-      .map(function (line, i) {
-        return svgText(x, (first + i * lh).toFixed(1), line, { anchor: "end", size: L.fLabel });
-      })
-      .join("");
+    lines.forEach(function (line, i) {
+      svgText(out, x, (first + i * lh).toFixed(1), line, { anchor: "end", size: L.fLabel });
+    });
   }
 
   function buildSvg(model, L) {
     var x0 = L.labelWidth;
+    var labels = []; // tekstid HTML-kihis (svgText)
     var max = 0;
     model.bars.forEach(function (b) {
       if (b.total > max) max = b.total;
@@ -2299,7 +2345,7 @@ function initializeCalculator() {
       var x = x0;
       var cy = y + L.barHeight / 2;
       var base = (cy + L.fSeg * 0.35).toFixed(1);
-      bodies += svgLabel(x0 - 8, cy, labelLines(b.label, L.wrap), L);
+      svgLabel(labels, x0 - 8, cy, labelLines(b.label, L.wrap), L);
       b.segs.forEach(function (s) {
         var w = s.v * scale;
         var def = SEGMENTS[s.k];
@@ -2308,11 +2354,11 @@ function initializeCalculator() {
           '" fill="' + def.color + '" stroke="#fff" stroke-width="1.5"><title>' +
           esc(segmentLabel(model, s.k) + ": " + fmt(s.v) + " €") + "</title></rect>";
         if (w > L.minSeg) {
-          bodies += svgText(x + w / 2, base, fmt(s.v), { anchor: "middle", size: L.fSeg, fill: def.dark ? "#fff" : "#1f1f1f" });
+          svgText(labels, x + w / 2, base, fmt(s.v), { anchor: "middle", size: L.fSeg, fill: def.dark ? "#fff" : "#1f1f1f" });
         }
         x += w;
       });
-      bodies += svgText(x + 6, (cy + L.fTotal * 0.35).toFixed(1), fmt(b.total), { size: L.fTotal, bold: true });
+      svgText(labels, x + 6, (cy + L.fTotal * 0.35).toFixed(1), fmt(b.total), { size: L.fTotal, bold: true });
       y += L.barHeight + L.barGap;
     });
 
@@ -2320,9 +2366,9 @@ function initializeCalculator() {
     for (var v = 0; v <= axisMax + 1e-9; v += step) {
       var gx = (x0 + v * scale).toFixed(2);
       grid += '<line x1="' + gx + '" x2="' + gx + '" y1="' + (L.top - 6) + '" y2="' + y + '" stroke="#d9d9d9"/>';
-      grid += svgText(gx, y + L.fAxis + 4, fmt(v), { anchor: "middle", size: L.fAxis, fill: "#595959" });
+      svgText(labels, gx, y + L.fAxis + 4, fmt(v), { anchor: "middle", size: L.fAxis, fill: "#595959" });
     }
-    grid += svgText(x0 + L.barWidth / 2, y + 2 * L.fAxis + 10, "€ kuus, kogu leibkond", { anchor: "middle", size: L.fAxis, fill: "#595959" });
+    svgText(labels, x0 + L.barWidth / 2, y + 2 * L.fAxis + 10, "€ kuus, kogu leibkond", { anchor: "middle", size: L.fAxis, fill: "#595959" });
 
     var width = x0 + L.barWidth + L.rightMargin;
     var height = y + 2 * L.fAxis + 20;
@@ -2334,10 +2380,10 @@ function initializeCalculator() {
         return b.label.replace("\n", " ") + " " + fmt(b.total);
       })
       .join(", ");
-    return (
+    var svg =
       '<svg class="fc-svg" viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="' +
-      esc("Leibkonna kuine sissetulek, € kuus: " + summary) + '">' + defs + grid + bodies + "</svg>"
-    );
+      esc("Leibkonna kuine sissetulek, € kuus: " + summary) + '">' + defs + grid + bodies + "</svg>";
+    return chartStageHtml("fc", svg, labels, width, height);
   }
 
   function renderLegend(model) {
@@ -3168,43 +3214,9 @@ var MAINTENANCE_SUPPORT_MAX = {
     return 10 * pow;
   }
 
-  /*
-    Joonise tekst on HTML-is, mitte SVG <text>-is, sest Google'i lehetõlge (07-bottom) SVG teksti ei tõlgi.
-    text() kogub sildid loendisse `out`; labelsHtml() paneb need SVG kohale kihti (.tc-labels), asukoht
-    protsentides viewBox'i suhtes. Kirjasuurus on viewBox'i ühikutes (--tc-fs) ja skaleerub koos joonisega
-    mooduli CSS-i abil (konteineripäringu ühik cqw); ilma selle CSS-ita jääb suurus pikslitesse.
-    Silt ei püüa klõpse (pointer-events: none), seega rea valik (.tc-row) toimib endiselt SVG-s.
-  */
+  // Joonise tekst on HTML-is, mitte SVG <text>-is (vt "DIAGRAMMIDE SILDID HTML-IS"); text() kogub sildid
   function text(out, x, y, s, o) {
     out.push({ x: Number(x), y: Number(y), s: String(s), o: o || {} });
-  }
-
-  var SHIFT = { start: "0", middle: "-50%", end: "-100%" };
-  // valge "serv" (nagu SVG stroke): katab sildi taha jäävad jooned
-  var HALO = "-1.5px -1.5px 0 #fff,1.5px -1.5px 0 #fff,-1.5px 1.5px 0 #fff,1.5px 1.5px 0 #fff,0 -1.5px 0 #fff,0 1.5px 0 #fff,-1.5px 0 0 #fff,1.5px 0 0 #fff";
-
-  function pct(v) {
-    return (Math.round(v * 100000) / 1000) + "%";
-  }
-
-  function labelsHtml(list, L, height) {
-    var html = list
-      .map(function (t) {
-        var o = t.o;
-        var size = o.size || 12;
-        // y on SVG-s põhijoon: nihutame sildi 0,8 rea võrra üles, et tähtede alus jääks samale kohale
-        return (
-          '<span class="tc-t" style="position:absolute;left:' + pct(t.x / L.width) + ";top:" + pct(t.y / height) +
-          ";transform:translate(" + SHIFT[o.anchor || "start"] + ",-0.8em);white-space:nowrap;line-height:1;" +
-          "--tc-fs:" + size + ";font-size:" + size + "px;color:" + (o.color || "#1f1f1f") +
-          (o.bold ? ";font-weight:700" : "") + (o.halo ? ";text-shadow:" + HALO : "") + '">' + esc(t.s) + "</span>"
-        );
-      })
-      .join("");
-    return (
-      '<div class="tc-labels" style="position:absolute;inset:0;pointer-events:none;--tc-vw:' + L.width + '" aria-hidden="true">' +
-      html + "</div>"
-    );
   }
 
   function line(x1, y1, x2, y2, color, dash, width) {
@@ -3311,9 +3323,12 @@ var MAINTENANCE_SUPPORT_MAX = {
     var height = bottom + 40;
     var aria = "Brutopalk, millest allpool on leibkond kodanikupalgaga võitja, leibkonnatüübi ja laste arvu järgi";
     return (
-      '<div class="tc-stage" style="position:relative">' +
-      '<svg class="tc-svg" viewBox="0 0 ' + L.width + " " + height + '" role="group" aria-label="' + esc(aria) + '" xmlns="http://www.w3.org/2000/svg">' +
-      grid + body + marks + heads + "</svg>" + labelsHtml(labels, L, height) + "</div>"
+      chartStageHtml(
+        "tc",
+        '<svg class="tc-svg" viewBox="0 0 ' + L.width + " " + height + '" role="group" aria-label="' + esc(aria) + '" xmlns="http://www.w3.org/2000/svg">' +
+          grid + body + marks + heads + "</svg>",
+        labels, L.width, height
+      )
     );
   }
 

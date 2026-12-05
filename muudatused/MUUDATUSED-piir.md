@@ -138,3 +138,16 @@ Test (`kalkulaator/test/piir.js` projektis): lisaks eelmistele kontrollidele vai
 Ei tõlgita endiselt: tulba hõljuksilt (SVG `<title>`) ja ekraanilugeja `aria-label` (Google ei tõlgi atribuute). Leibkonna sissetuleku diagramm (moodul 03, 10. osa) kasutab selles koodivaras samuti SVG teksti; vajadusel saab sinna sama lahenduse.
 
 Test: lisaks eelmistele kontrollidele SVG-s pole `<text>` elemente, sildikiht on olemas ja läbipaistev klõpsudele, sildid on HTML-is, tõlgitud tüübisilt (`<font>`-iga, nagu Google selle asendab) jääb pärast uut joonistust alles. Kõik läbivad. Visuaalselt kontrollitud laiustel 820 ja 390 px (sama pilt mis enne) ning ingliskeelse tõlke imitatsiooniga (pikemad sildid mahuvad).
+
+---
+
+# Leibkonna diagrammi sildid Google'i tõlkes (haru `diagramm-tolge`)
+
+Leibkonna sissetuleku diagrammil (moodul 03, JS 10. osa) olid tulpade sildid ("Tööandja kulud", "Brutopalk", "Neto: KdP 517 €", "Neto: 2026"), summad ja telje pealkiri samuti SVG `<text>`-is, nii et Google ei tõlkinud neid. Nüüd kasutab see sama lahendust mis piiri diagramm.
+
+- Sildikihi kood on tõstetud mõlema diagrammi ühiseks: uus plokk "DIAGRAMMIDE SILDID HTML-IS" enne 10. osa (`chartStageHtml(prefix, svg, labels, width, height)`, `chartLabelSpan`). 10. osa `svgText(out, …)` ja 14. osa `text(out, …)` koguvad sildid loendisse; ümbris on `fc-stage` / `tc-stage`, kiht `fc-labels` / `tc-labels`, silt `fc-t` / `tc-t`.
+- Moodulis 03-diagramm on sama skaleerimise CSS mis moodulis 05-piir (`--fc-u`, `--fc-vw`, `--fc-fs`).
+- Tulba hõljuksilt (SVG `<title>`) ja SVG `aria-label` jäävad tõlkimata (atribuudid).
+- JS-i viide `?v=20261205c`.
+
+Test: pere diagrammil pole SVG-s `<text>` elemente, sildid ("Neto: 2026", "Brutopalk…", "€ kuus, kogu leibkond") on HTML-kihis, `NaN` puudub; piiri testid ja 144 leibkonna võrdlust läbivad. Pilt Chromiumis laiustel 820 ja 390 px on sama mis enne; ingliskeelse tõlke imitatsioon mahub.
