@@ -50,6 +50,31 @@ if ($fabv == 'details')
   .threshold-chart-module .tc-explain-table .is-less { color: #b3261e; }
   .threshold-chart-module .tc-explain-sum td { border-bottom: 0; border-top: 1px solid #b8c0cc; font-weight: 700; }
   .threshold-chart-module .tc-explain p { margin: 0 0 6px; }
+  /* Võrdlus kehtivaga (2. etapp) */
+  .threshold-chart-module .tc-compare { flex: 1 1 100%; }
+  .threshold-chart-module .tc-compare-toggle { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 4px; cursor: pointer; }
+  .threshold-chart-module .tc-compare-toggle input { margin-top: 3px; flex: none; }
+  .threshold-chart-module .tc-compare-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 2px 0 0 22px; }
+  .threshold-chart-module .tc-compare-opts[hidden], .threshold-chart-module .tc-compare-opts [hidden] { display: none; }
+  .threshold-chart-module .tc-compare-opts input[type="number"] { width: 6.5em; margin: 0 4px 0 6px; padding: 2px 6px; font-size: 14px; }
+  .threshold-chart-module .tc-stepper { display: flex; align-items: center; gap: 0; }
+  .threshold-chart-module .tc-stepper button { padding: 1px 8px; border: 1px solid #b8c0cc; border-radius: 4px; background: #f5f7fa; color: #1f4e79; font-size: 13px; line-height: 1.4; cursor: pointer; }
+  .threshold-chart-module .tc-stepper button:hover { background: #e8f0f8; }
+  .threshold-chart-module .tc-stepper input[type="number"] { margin: 0 4px; }
+  .threshold-chart-module .tc-opts select:disabled, .threshold-chart-module .tc-opts label:has(select:disabled) { opacity: 0.55; cursor: default; }
+  .threshold-chart-module .tc-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 8px; font-size: 13px; line-height: 1.35; }
+  .threshold-chart-module .tc-legend[hidden] { display: none; }
+  .threshold-chart-module .tc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .threshold-chart-module .tc-sw { display: inline-block; flex: none; width: 18px; height: 11px; border-radius: 2px; }
+  .threshold-chart-module .tc-sw-net { background: linear-gradient(90deg, #31869B 0 20%, #4F6D88 20% 40%, #E46C0A 40% 60%, #8064A2 60% 80%, #9C7A00 80%); }
+  .threshold-chart-module .tc-sw-cur { opacity: 0.6; }
+  .threshold-chart-module .tc-sw-tax { background: #c5ccd6; }
+  .threshold-chart-module .tc-sw-more { background: #2e7d32; }
+  .threshold-chart-module .tc-sw-less { background: #b3261e; }
+  .threshold-chart-module .tc-sw-hatch { background-image: repeating-linear-gradient(-45deg, rgba(0,0,0,.75) 0 1.5px, transparent 1.5px 3.5px), linear-gradient(90deg, #31869B 0 50%, #2e7d32 50%); }
+  .threshold-chart-module .tc-sw-gross { width: 3px; height: 14px; border-radius: 0; background: #1f1f1f; }
+  .threshold-chart-module .tc-compare-table thead th { padding: 2px 0 2px 16px; text-align: right; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .threshold-chart-module .tc-compare-table td + td { padding-left: 16px; }
   .threshold-chart-module .tc-desc { margin-top: 8px; font-size: 13px; line-height: 1.4; color: #333; }
   .threshold-chart-module .tc-desc p { margin: 0 0 6px; }
 </style>
@@ -61,7 +86,7 @@ if ($fabv == 'details')
   </span></a>
   </h2>
 
-  <p id="tc-comment" class="small mb-1 d-none">Tulp näitab brutopalka, millest <strong>allpool</strong> on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi. Mida pikem tulp, seda suurem osa sellistest leibkondadest võidab. Arvutus järgib kalkulaatori valikuid: kodanikupalga summa, sihtrühmad, kärped, maksumudel, töötuskindlustus, kogumispension ja maksuvaba tulu. Sinine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond sellise palga juures võitja. Reale klõpsates näed diagrammi all, kuidas selle leibkonna piir tekib.</p>
+  <p id="tc-comment" class="small mb-1 d-none">Tulp näitab brutopalka, millest <strong>allpool</strong> on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi. Mida pikem tulp, seda suurem osa sellistest leibkondadest võidab. Arvutus järgib kalkulaatori valikuid: kodanikupalga summa, sihtrühmad, kärped, maksumudel, töötuskindlustus, kogumispension ja maksuvaba tulu. Sinine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond sellise palga juures võitja. Reale klõpsates näed diagrammi all, kuidas selle leibkonna piir tekib. Valikuga „Võrdle kehtivaga“ näed iga leibkonna kohta kahte tulpa valitud palga juures: kehtiv kord ja kodanikupalk, kumbki jaotatud kättesaadavaks netotuluks ja maksudeks.</p>
 
   <!-- Lause kalkulaatori leibkonna kohta (JS: 14. osa); peidetud, kuni on arvutatud -->
   <p id="tc-summary" class="tc-summary d-none" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -94,6 +119,42 @@ if ($fabv == 'details')
         </select>
       </label>
     </div>
+    <!-- 2. etapp: võrdlus kehtivaga. JS näitab/peidab alamvalikud (hidden) ja lülitab võrdluse ajal ühiku valiku välja -->
+    <div class="tc-compare">
+      <label class="tc-compare-toggle"><input type="checkbox" id="tc-compare"><span><strong>Võrdle kehtivaga:</strong> leibkonna netotulu ja maksud valitud palga juures</span></label>
+      <div class="tc-compare-opts" id="tc-compare-opts" hidden>
+        <label class="tc-select" for="tc-wage-mode">Näita palgaga
+          <select id="tc-wage-mode">
+            <option value="calc" selected="selected">kalkulaatori palk</option>
+            <option value="min">alampalk</option>
+            <option value="median">mediaanpalk</option>
+            <option value="avg">keskmine palk</option>
+            <option value="own">oma summa</option>
+            <option value="edge">piir ± summa</option>
+          </select>
+        </label>
+        <label class="tc-select" id="tc-own-box" for="tc-own" hidden>Brutopalk töötaja kohta <input type="number" id="tc-own" min="0" step="50" value="1500" inputmode="numeric"> €</label>
+        <div class="tc-stepper" id="tc-offset-box" role="group" aria-labelledby="tc-offset-label" hidden>
+          <span id="tc-offset-label">Iga rea piirist</span>
+          <button type="button" data-tc-step="-1" aria-label="100 € vähem">▼</button>
+          <input type="number" id="tc-offset" step="100" value="0" inputmode="numeric" aria-labelledby="tc-offset-label">
+          <button type="button" data-tc-step="1" aria-label="100 € rohkem">▲</button>
+          <span>&nbsp;€</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Võrdluse legend (nähtav ainult võrdlusrežiimis) -->
+  <div id="tc-legend" class="tc-legend" hidden>
+    <span><i class="tc-sw tc-sw-net tc-sw-cur"></i>ülemine, heledam tulp: kehtiv kord</span>
+    <span><i class="tc-sw tc-sw-net"></i>alumine tulp: kodanikupalgaga</span>
+    <span><i class="tc-sw tc-sw-net"></i>kättesaadav netotulu (palk tööandjalt + toetused)</span>
+    <span><i class="tc-sw tc-sw-hatch"></i>viirutatud: toetuste osa, mis katab makse (brutopalga sees)</span>
+    <span><i class="tc-sw tc-sw-tax"></i>maksud ja maksed</span>
+    <span><i class="tc-sw tc-sw-more"></i>kodanikupalgaga rohkem</span>
+    <span><i class="tc-sw tc-sw-less"></i>kodanikupalgaga vähem</span>
+    <span><i class="tc-sw tc-sw-gross"></i>brutopalga lõpp</span>
   </div>
 
   <div id="tc-chart" class="tc-chart"></div>
