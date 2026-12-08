@@ -197,3 +197,33 @@ Test (`kalkulaator/test/piir.js`):
 Kõik läbivad. Visuaalselt kontrollitud laiustel 820 ja 390 px.
 
 Võimalikud edasiarendused: slaider noolte kõrvale, vahe protsendina, võrdlusrežiimis ka võrdlusjooned (alampalk jm leibkonna bruto teljel).
+
+---
+
+# Tekstiparandused (haru `piir-tekstid`, alates Jaanuse commitist "Tekstiparandusi")
+
+Jaanuse enda parandused (`639dd81`) on aluseks. Lisatud:
+
+**1. "Riigilt" üldnimetusena.** Kehtiva korra toetuste ja kodanikupalga ühine nimetus on "riigilt saadav raha" ("toetused" jääb ainult konkreetsete toetuste nimedes: lapsetoetus, lasterikka pere toetus, üksikvanema lapse toetus). Jaanus oli sõnastanud tabeli, legendi ja hõljuksildi; täiendatud on lahtikirjutuse laused ("Riigilt ei lisandu raha…", "Riigilt lisanduv raha ületab maksude vahe…", "See on sama suur kui riigilt lisanduv raha"), laste perehüvitiste laused ("laste perehüvitised jäävad mõlemas süsteemis samaks") ja koodikommentaarid.
+
+**2. "Rohkem / vähem" on alati "võrreldes kehtiva korraga" ja "kätte".**
+- Kokkuvõttelause: "… saab kodanikupalgaga kehtiva korraga võrreldes rohkem kätte, kui töötaja brutopalk on alla X €. Valitud palk … jääb sellest allapoole: leibkonnale jääb kodanikupalgaga rohkem kätte kui kehtiva korra järgi."
+- Legend: "kodanikupalgaga rohkem / vähem kätte kui kehtiva korra järgi".
+- Võrdlusjoonisel on parempoolse veeru kohal päis "kodanikupalgaga võrreldes kehtivaga" (kitsas vaates "vahe kehtivaga"), tabeli veerg on "Vahe kehtivaga", tulba aria-silt ja hõljuksilt ütlevad "võrreldes kehtiva korraga" / "vahe kehtivaga".
+- Võrdluse tabeli kohal on lause: "Selle palga juures jääb leibkonnale kodanikupalgaga kätte X € kuus rohkem / vähem kui kehtiva korra järgi."
+
+**3. Ülempiirist kõrgema sissetulekuga leibkondi ei nimetata kaotajateks.**
+- "kaotab igal palgal" → "alati vähem kätte" (kitsas "vähem kätte"); lai paigutus sai paremale veerule 16 ühikut juurde.
+- Lause "leibkond on võitja / kaotaja" → "jääb rohkem / vähem kätte kui kehtiva korra järgi"; hõljuksilt "võidab kuni" → "saab kehtiva korraga võrreldes rohkem kätte kuni"; joonise aria-silt.
+- Kalkulaatori leibkonna tüüp lauses: "lapsi üksinda kasvatav vanem" (varem "üksikvanem").
+- **JS-i leibkonnatüüpide sildid (`TYPES`) on nüüd samad mis mooduli HTML-is** ("Üksikvanem, ametliku staatusega", "Kasvatab lapsi üksinda, ilma üksikvanema staatuseta", "Üksik eestkostja, kes saab kehtivas süsteemis maksimaalset elatisabi (mõlema vanema eest)"). Varem kirjutas JS esimese joonistuse ajal HTML-i sildid vanade tekstidega üle, nii et HTML-is tehtud parandused ei jõudnud lehele. Kitsa paigutuse lühisildid: "Üksinda, ilma staatuseta" ja "Üksinda, ilma staatuseta + elatisabi".
+- Alles on jäänud mooduli pealkiri ja vahekaardi nimi "Võitjate ja kaotajate piir" (Jaanus otsustab, kas nimetada ümber, nt "Netotulu võidu piir").
+
+**4. `#tc-desc` võrdlusrežiimis.** Selgitus sõltub nüüd režiimist (`describe()` jagati: `describeThreshold`, `describeCompare`, `describeCommon`):
+- Piiri režiim: nagu enne (tulp näitab piiri, variandi 1/2 selgitus).
+- Võrdlusrežiim: mida tähendavad kaks tulpa (ülemine kehtiv, alumine kodanikupalk) ja valitud palk (`wageDescription`), tume kriips, hall osa (maksud ja maksed: tulumaks ja ühtekuuluvusmaks / ühtlane tulumaks, valitud korral töötuskindlustus ja kogumispension), värviline osa (tööandjalt + riigilt), viirutus (riigilt saadav raha, mis katab makse), roheline ja punane vahe kehtiva korraga võrreldes. Valikuga "piir ± summa" lisandub märkus, et nulliga on tulemus sama.
+- Mõlemas režiimis: kehtiv kord, lapsed ja sihtrühmad, arvutuse eeldused.
+
+JS-i viide `?v=20261208`.
+
+Test (`kalkulaator/test/piir.js`): võrdlusrežiimi selgitus erineb piiri selgitusest ja sisaldab viirutuse, rohelise ja "piir ± summa" lõike; ühised osad on alles; piiri ja võrdluse tekstides pole "kaotaja", "võitja" ega "kaotab"; üldnimetust "toetused" pole; HTML-i ja JS-i leibkonnatüüpide sildid on samad; eelmised kontrollid (144 leibkonda, 60 võrdlust) läbivad. Visuaalselt kontrollitud laiustel 820 ja 390 px.

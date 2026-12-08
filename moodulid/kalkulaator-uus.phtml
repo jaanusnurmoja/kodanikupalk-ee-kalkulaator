@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
       </noscript>
 
 
-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261206"></script>
+      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261208"></script>
 
       <script>checkPeople();</script>
 
@@ -1146,7 +1146,7 @@ if ($fabv == 'details')
   </span></a>
   </h2>
 
-  <p id="tc-comment" class="small mb-1 d-none">Tulp näitab brutopalka, millest <strong>allpool</strong> on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi. Mida pikem tulp, seda suurem osa sellistest leibkondadest võidab. Arvutus järgib kalkulaatori valikuid: kodanikupalga summa, sihtrühmad, kärped, maksumudel, töötuskindlustus, kogumispension ja maksuvaba tulu. Sinine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond sellise palga juures võitja. Reale klõpsates näed diagrammi all, kuidas selle leibkonna piir tekib. Valikuga „Võrdle kehtivaga“ näed iga leibkonna kohta kahte tulpa valitud palga juures: kehtiv kord ja kodanikupalk, kumbki jaotatud kättesaadavaks netotuluks ja maksudeks.</p>
+  <p id="tc-comment" class="small mb-1 d-none">Tulp näitab brutopalka, millest <strong>allpool</strong> on leibkonna netotulu kodanikupalgaga suurem kui kehtiva (valitud aasta) korra järgi. Mida pikem tulp, seda suurem osa sellistest leibkondadest võidab netotulus. Arvutus järgib kalkulaatori valikuid: kodanikupalga summa, sihtrühmad, kärped, maksumudel, töötuskindlustus, kogumispension ja maksuvaba tulu. Püstine joon on kalkulaatorisse sisestatud palk: kui tulp ulatub sellest kaugemale, on leibkond sellise palga juures võitja. Reale klõpsates näed diagrammi all, kuidas selle leibkonna netotulu võidu piir tekib. Valikuga „Võrdle kehtivaga“ näed iga leibkonna kohta kahte tulpa valitud palga juures: kehtiv kord ja kodanikupalk, kumbki jaotatud kättesaadavaks netotuluks ja maksudeks.</p>
 
   <!-- Lause kalkulaatori leibkonna kohta (JS: 14. osa); peidetud, kuni on arvutatud -->
   <p id="tc-summary" class="tc-summary d-none" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -1157,9 +1157,9 @@ if ($fabv == 'details')
       <legend>Leibkonnad</legend>
       <label><input type="checkbox" name="tc_type" value="both" checked="checked"><span class="tc-swatch" style="background:#31869B"></span><span data-tc-type-label="both">2 vanemat, mõlemad töötavad</span></label>
       <label><input type="checkbox" name="tc_type" value="one" checked="checked"><span class="tc-swatch" style="background:#4F6D88"></span><span data-tc-type-label="one">2 vanemat, töötab üks</span></label>
-      <label><input type="checkbox" name="tc_type" value="status" checked="checked"><span class="tc-swatch" style="background:#E46C0A"></span><span data-tc-type-label="status">Üksikvanem, üksikvanema staatusega</span></label>
-      <label><input type="checkbox" name="tc_type" value="nostatus" checked="checked"><span class="tc-swatch" style="background:#8064A2"></span><span data-tc-type-label="nostatus">Üksikvanem, staatuseta</span></label>
-      <label><input type="checkbox" name="tc_type" value="guardian" checked="checked"><span class="tc-swatch" style="background:#9C7A00"></span><span data-tc-type-label="guardian">Üksik eestkostja (kehtivas süsteemis elatisabi mõlema vanema eest)</span></label>
+      <label><input type="checkbox" name="tc_type" value="status" checked="checked"><span class="tc-swatch" style="background:#E46C0A"></span><span data-tc-type-label="status">Üksikvanem, ametliku staatusega</span></label>
+      <label><input type="checkbox" name="tc_type" value="nostatus" checked="checked"><span class="tc-swatch" style="background:#8064A2"></span><span data-tc-type-label="nostatus">Kasvatab lapsi üksinda, ilma üksikvanema staatuseta</span></label>
+      <label><input type="checkbox" name="tc_type" value="guardian" checked="checked"><span class="tc-swatch" style="background:#9C7A00"></span><span data-tc-type-label="guardian">Üksik eestkostja, kes saab kehtivas süsteemis maksimaalset elatisabi (mõlema vanema eest)</span></label>
     </fieldset>
     <div class="tc-opts">
       <label><input type="checkbox" id="tc-alimony"><span>Staatuseta üksikvanem saab kehtivas süsteemis elatisabi</span></label>
@@ -1174,8 +1174,8 @@ if ($fabv == 'details')
       </label>
       <label class="tc-select" for="tc-unit">Piir
         <select id="tc-unit">
-          <option value="earner" selected="selected">töötava täiskasvanu brutopalgana</option>
-          <option value="household">leibkonna brutopalgana kokku</option>
+          <option value="earner" selected="selected">brutopalgana ühe töötava täiskasvanu kohta</option>
+          <option value="household">leibkonna brutopalgana kokku (siin 2 tk-t)</option>
         </select>
       </label>
     </div>
@@ -1183,9 +1183,9 @@ if ($fabv == 'details')
     <div class="tc-compare">
       <label class="tc-compare-toggle"><input type="checkbox" id="tc-compare"><span><strong>Võrdle kehtivaga:</strong> leibkonna netotulu ja maksud valitud palga juures</span></label>
       <div class="tc-compare-opts" id="tc-compare-opts" hidden>
-        <label class="tc-select" for="tc-wage-mode">Näita palgaga
+        <label class="tc-select" for="tc-wage-mode">Näita palgaga, mis on
           <select id="tc-wage-mode">
-            <option value="calc" selected="selected">kalkulaatori palk</option>
+            <option value="calc" selected="selected">sama mis kalkulaatoris</option>
             <option value="min">alampalk</option>
             <option value="median">mediaanpalk</option>
             <option value="avg">keskmine palk</option>
@@ -1209,16 +1209,16 @@ if ($fabv == 'details')
   <div id="tc-legend" class="tc-legend" hidden>
     <span><i class="tc-sw tc-sw-net tc-sw-cur"></i>ülemine, heledam tulp: kehtiv kord</span>
     <span><i class="tc-sw tc-sw-net"></i>alumine tulp: kodanikupalgaga</span>
-    <span><i class="tc-sw tc-sw-net"></i>kättesaadav netotulu (palk tööandjalt + toetused)</span>
-    <span><i class="tc-sw tc-sw-hatch"></i>viirutatud: toetuste osa, mis katab makse (brutopalga sees)</span>
+    <span><i class="tc-sw tc-sw-net"></i>kättesaadav netotulu (tööandjalt + riigilt)</span>
+    <span><i class="tc-sw tc-sw-hatch"></i>viirutatud: riigilt saadav osa, mis katab makse (brutopalga sees)</span>
     <span><i class="tc-sw tc-sw-tax"></i>maksud ja maksed</span>
-    <span><i class="tc-sw tc-sw-more"></i>kodanikupalgaga rohkem</span>
-    <span><i class="tc-sw tc-sw-less"></i>kodanikupalgaga vähem</span>
+    <span><i class="tc-sw tc-sw-more"></i>kodanikupalgaga rohkem kätte kui kehtiva korra järgi</span>
+    <span><i class="tc-sw tc-sw-less"></i>kodanikupalgaga vähem kätte kui kehtiva korra järgi</span>
     <span><i class="tc-sw tc-sw-gross"></i>brutopalga lõpp</span>
   </div>
 
   <div id="tc-chart" class="tc-chart"></div>
-  <!-- Valitud rea (vaikimisi kalkulaatori leibkonna) lahtikirjutus: toetuste vahe ja maksud (JS: 14. osa, explainHtml) -->
+  <!-- Valitud rea (vaikimisi kalkulaatori leibkonna) lahtikirjutus: riigilt saadava raha vahe ja maksud (JS: 14. osa, explainHtml) -->
   <div id="tc-explain" class="tc-explain" aria-live="polite"></div>
   <div id="tc-desc" class="tc-desc"></div>
 </div>

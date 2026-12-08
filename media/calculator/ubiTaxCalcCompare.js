@@ -2866,7 +2866,7 @@ function chartStageHtml(prefix, svg, labels, width, height) {
  *     (moodul "KalkulaatorV3M (piir)" failis osad/05-piir.phtml; kutsutakse wageCalc()-ist)
  *
  *   Piir on brutopalk, mille juures leibkonna netotulu on kodanikupalgaga sama suur kui kehtiva (valitud aasta)
- *   korra järgi. Allpool piiri on leibkond võitja, ülalpool kaotaja. Tulp näitab piiri iga leibkonnatüübi ja
+ *   korra järgi. Allpool piiri jääb leibkonnale kodanikupalgaga rohkem kätte, ülalpool vähem. Tulp näitab piiri iga leibkonnatüübi ja
  *   laste arvu kohta (vaikimisi 0/1–4 last).
  *
  *   Leibkonnatüübid (TYPES):
@@ -2898,9 +2898,9 @@ function chartStageHtml(prefix, svg, labels, width, height) {
  *   alumine = kodanikupalgaga), summad € kuus kogu leibkonna kohta valitud palga juures (#tc-wage-mode: kalkulaatori
  *   palk, alampalk, mediaan, keskmine, oma summa #tc-own või iga rea piir ± #tc-offset). Valitud palk on töötava
  *   täiskasvanu brutopalk; kahe töötajaga peres teenivad mõlemad sama palju. Tulp (vt compareSegments):
- *     - leibkonna värv: kättesaadav netotulu = tööandjalt saadav neto + toetused / kodanikupalk,
+ *     - leibkonna värv: kättesaadav netotulu = tööandjalt saadav neto + riigilt saadav raha (toetused / kodanikupalk),
  *     - hall: maksud ja maksed (tulumaks, ühtekuuluvusmaks, valitud korral töötaja töötuskindlustus ja kogumispension),
- *     - sama värv mustalt viirutatud: toetuste osa, mis jääb brutopalga sisse (katab osa maksudest),
+ *     - sama värv mustalt viirutatud: riigilt saadava raha osa, mis jääb brutopalga sisse (katab osa maksudest),
  *     - kodanikupalga tulbas vahe kehtivaga: roheline (rohkem) või punane (vähem), brutopalga sees viirutatud,
  *       väljaspool puhas; tume kriips = brutopalga lõpp.
  *
@@ -2945,17 +2945,17 @@ var MAINTENANCE_SUPPORT_MAX = {
   var TYPES = [
     { id: "both", label: "2 vanemat, mõlemad töötavad", short: "2 vanemat, mõlemad tööl", adults: 2, earners: 2, minKids: 0, color: "#31869B" },
     { id: "one", label: "2 vanemat, töötab üks", short: "2 vanemat, tööl üks", adults: 2, earners: 1, minKids: 0, color: "#4F6D88" },
-    { id: "status", label: "Üksikvanem, üksikvanema staatusega", short: "Üksikvanem, staatusega", adults: 1, earners: 1, minKids: 1, singleParent: true, color: "#E46C0A" },
+    { id: "status", label: "Üksikvanem, ametliku staatusega", short: "Üksikvanem, ametliku staatusega", adults: 1, earners: 1, minKids: 1, singleParent: true, color: "#E46C0A" },
     {
-      id: "nostatus", label: "Üksikvanem, staatuseta", short: "Üksikvanem, staatuseta",
-      labelAlimony: "Üksikvanem, staatuseta, saab kehtivas süsteemis elatisabi", shortAlimony: "Üksikvanem, staatuseta + elatisabi",
+      id: "nostatus", label: "Kasvatab lapsi üksinda, ilma üksikvanema staatuseta", short: "Üksinda, ilma staatuseta",
+      labelAlimony: "Kasvatab lapsi üksinda, ilma üksikvanema staatuseta, saab kehtivas süsteemis elatisabi", shortAlimony: "Üksinda, ilma staatuseta + elatisabi",
       adults: 1, earners: 1, minKids: 1, alimonyOption: true, color: "#8064A2",
     },
-    { id: "guardian", label: "Üksik eestkostja (kehtivas süsteemis elatisabi mõlema vanema eest)", short: "Üksik eestkostja (2 × elatisabi)", adults: 1, earners: 1, minKids: 1, alimonyTimes: 2, color: "#9C7A00" },
+    { id: "guardian", label: "Üksik eestkostja, kes saab kehtivas süsteemis maksimaalset elatisabi (mõlema vanema eest)", short: "Üksik eestkostja (2 × elatisabi)", adults: 1, earners: 1, minKids: 1, alimonyTimes: 2, color: "#9C7A00" },
   ];
 
   var LAYOUTS = {
-    wide: { name: "wide", width: 680, x0: 150, right: 96, rowH: 20, barH: 13, headH: 26, fLabel: 12.5, fHead: 13.5, fSmall: 11.5 },
+    wide: { name: "wide", width: 680, x0: 150, right: 112, rowH: 20, barH: 13, headH: 26, fLabel: 12.5, fHead: 13.5, fSmall: 11.5 },
     compact: { name: "compact", width: 380, x0: 66, right: 78, rowH: 22, barH: 14, headH: 26, fLabel: 12, fHead: 13, fSmall: 11 },
   };
   // Võrdlusrežiim: kaks tulpa rea kohta (cBar kõrgus, cGap vahe), vasakul ka "kehtiv" / "KdP"
@@ -3140,7 +3140,7 @@ var MAINTENANCE_SUPPORT_MAX = {
 
   /*
     Leibkonna kuu summad mõlemas süsteemis, kui iga töötav täiskasvanu teenib brutopalka W (võrdlusrežiim).
-    G = brutopalk kokku, T = maksud ja maksed, E = tööandjalt saadav neto, B = toetused / kodanikupalk, A = E + B.
+    G = brutopalk kokku, T = maksud ja maksed, E = tööandjalt saadav neto, B = riigilt saadav raha (toetused / kodanikupalk), A = E + B.
     diff = ubi.A - cur.A (sama mis difference()).
   */
   function systems(p, t, n, s, W) {
@@ -3375,11 +3375,11 @@ var MAINTENANCE_SUPPORT_MAX = {
         if (!isFinite(r.v) && !(r.v === Infinity)) {
           valueText = "–";
         } else if (r.v === 0) {
-          valueText = compact ? "kaotab" : "kaotab igal palgal";
+          valueText = compact ? "vähem kätte" : "alati vähem kätte";
           valueColor = LOSE;
         } else {
           var end = sc(r.v);
-          var tip = typeLabel(g.t, s, false) + ", " + kidsLabel(r.n) + ": võidab kuni " +
+          var tip = typeLabel(g.t, s, false) + ", " + kidsLabel(r.n) + ": saab kehtiva korraga võrreldes rohkem kätte kuni " +
             (r.v === Infinity ? "üle " + eurText(MAX_WAGE) : eurText(r.v)) +
             (s.household ? " (leibkonna brutopalk)" : " (töötaja brutopalk)");
           body += '<rect x="' + x0 + '" y="' + y + '" width="' + (end - x0).toFixed(1) + '" height="' + L.barH + '" rx="2" fill="' + g.t.color +
@@ -3417,7 +3417,7 @@ var MAINTENANCE_SUPPORT_MAX = {
     var axisTitle = s.household ? "leibkonna brutopalk kokku, € kuus" : "brutopalk töötava täiskasvanu kohta, € kuus";
     text(labels, (x0 + x1) / 2, bottom + 31, axisTitle, { size: L.fSmall, anchor: "middle", color: "#595959" });
     var height = bottom + 40;
-    var aria = "Brutopalk, millest allpool on leibkond kodanikupalgaga võitja, leibkonnatüübi ja laste arvu järgi";
+    var aria = "Brutopalk, millest allpool saab leibkond kodanikupalgaga kehtiva korraga võrreldes rohkem kätte, leibkonnatüübi ja laste arvu järgi";
     return (
       chartStageHtml(
         "tc",
@@ -3511,7 +3511,8 @@ var MAINTENANCE_SUPPORT_MAX = {
     var sc = function (v) { return x0 + (Math.min(Math.max(v, 0), axisMax) / axisMax) * (x1 - x0); };
     var labels = [];
     text(labels, 2, 15, wageCaption(m), { size: L.fSmall, bold: true, color: ACCENT });
-    var top = 24;
+    text(labels, L.width - 2, 31, compact ? "vahe kehtivaga" : "kodanikupalgaga võrreldes kehtivaga", { size: L.fSmall, anchor: "end", color: "#595959" });
+    var top = 38;
     var y = top;
     var body = "";
     var heads = "";
@@ -3530,7 +3531,7 @@ var MAINTENANCE_SUPPORT_MAX = {
         var isPick = g.t.id + ":" + r.n === m.pickKey;
         var c = r.cmp;
         var name = typeLabel(g.t, s, false) + ", " + kidsLabel(r.n);
-        var rowLabel = name + (c ? ": kodanikupalgaga " + eurSigned(c.diff) + " kuus" : "") + ". Näita arvutust";
+        var rowLabel = name + (c ? ": kodanikupalgaga " + eurSigned(c.diff) + " kuus võrreldes kehtiva korraga" : "") + ". Näita arvutust";
         body += '<g class="tc-row" role="button" tabindex="0" data-type="' + g.t.id + '" data-n="' + r.n + '" aria-pressed="' + (isPick ? "true" : "false") +
           '" aria-label="' + esc(rowLabel) + '">';
         body += '<rect x="0" y="' + (y - 4) + '" width="' + L.width + '" height="' + L.rowH + '" fill="' + (isMine ? "#e8f0f8" : "#fff") + '" fill-opacity="' + (isMine ? 1 : 0) + '"/>';
@@ -3544,7 +3545,7 @@ var MAINTENANCE_SUPPORT_MAX = {
           text(labels, x0 + 4, y + pairH / 2 + L.fSmall * 0.35, why, { size: L.fSmall, color: "#595959" });
         } else {
           var top1 = compareBar(c.cur, null, y, L.cBar, g.t.color, sc, CURRENT_OPACITY, systemTip("Kehtiv", c.cur));
-          var top2 = compareBar(c.ubi, c.cur.A, y2, L.cBar, g.t.color, sc, 1, systemTip("Kodanikupalgaga", c.ubi) + ", vahe " + eurSigned(c.diff));
+          var top2 = compareBar(c.ubi, c.cur.A, y2, L.cBar, g.t.color, sc, 1, systemTip("Kodanikupalgaga", c.ubi) + ", vahe kehtivaga " + eurSigned(c.diff));
           body += top1.svg + top2.svg;
           var d = Math.round(c.diff);
           var dColor = d > 0 ? MORE : d < 0 ? LOSE : "#595959";
@@ -3588,17 +3589,64 @@ var MAINTENANCE_SUPPORT_MAX = {
   function summarySentence(m) {
     var p = m.p;
     var w = m.mineWage;
-    var who = p.hhAdults === 2 ? "2 töötavat vanemat" : p.hhChildren > 0 ? "üksikvanem" : "üks täiskasvanu";
+    var who = p.hhAdults === 2 ? "2 töötavat vanemat" : p.hhChildren > 0 ? "lapsi üksinda kasvatav vanem" : "üks täiskasvanu";
     var kids = p.hhChildren > 0 ? ", " + kidsLabel(p.hhChildren) : "";
     var start = "Kalkulaatori leibkond (" + who + kids + ")";
     if (!isFinite(w) && w !== Infinity) return { text: "", cls: "" };
-    if (w === 0) return { text: start + " saab kodanikupalgaga igal palgal vähem kui kehtiva korra järgi.", cls: "is-less" };
-    if (w === Infinity) return { text: start + " saab kodanikupalgaga rohkem igal palgal kuni " + eurText(MAX_WAGE) + " töötaja kohta.", cls: "is-more" };
-    var t = start + " saab kodanikupalgaga rohkem, kui töötaja brutopalk on alla " + eurText(w) + ".";
+    if (w === 0) return { text: start + " saab kodanikupalgaga igal palgal vähem kätte kui kehtiva korra järgi.", cls: "is-less" };
+    if (w === Infinity) return { text: start + " saab kodanikupalgaga kehtiva korraga võrreldes rohkem kätte igal palgal kuni " + eurText(MAX_WAGE) + " töötaja kohta.", cls: "is-more" };
+    var t = start + " saab kodanikupalgaga kehtiva korraga võrreldes rohkem kätte, kui töötaja brutopalk on alla " + eurText(w) + ".";
     if (!(p.wage >= 0)) return { text: t, cls: "" };
     var wins = p.wage < w;
-    t += " Valitud palk " + eurText(p.wage) + (wins ? " jääb sellest allapoole: leibkond on võitja." : " on sellest kõrgem: leibkond on kaotaja.");
+    t += " Valitud palk " + eurText(p.wage) + (wins ? " jääb sellest allapoole: leibkonnale jääb kodanikupalgaga rohkem kätte kui kehtiva korra järgi." : " on sellest kõrgem: leibkonnale jääb kodanikupalgaga vähem kätte kui kehtiva korra järgi.");
     return { text: t, cls: wins ? "is-more" : "is-less" };
+  }
+
+  // Palga kirjeldus võrdlusrežiimi selgituses
+  function wageDescription(m) {
+    var s = m.s;
+    var p = m.p;
+    if (s.wageMode === "calc") return "sama palk mis kalkulaatoris (" + eurText(p.wage) + " töötava täiskasvanu kohta)";
+    if (s.wageMode === "own") return "oma sisestatud palk " + eurText(s.ownWage) + " töötava täiskasvanu kohta";
+    if (s.wageMode === "edge") {
+      var o = Math.round(s.offset);
+      return "iga leibkonnatüübi ja laste arvu enda piir" + (o === 0 ? "" : (o > 0 ? " pluss " : " miinus ") + eurText(Math.abs(o)));
+    }
+    return WAGE_MODES[s.wageMode] + " " + eurText(compareWage(p, s, NaN)) + " töötava täiskasvanu kohta";
+  }
+
+  // Selgitus võrdlusrežiimi kohta (#tc-desc): mida tulbad, värvid ja viirutus tähendavad
+  function describeCompare(m) {
+    var p = m.p;
+    var s = m.s;
+    var taxes = p.scenario === 2 ? "ühtlane tulumaks" : "tulumaks ja ühtekuuluvusmaks";
+    if (p.uiOn) taxes += ", töötaja töötuskindlustusmakse";
+    if (p.pensionOn) taxes += ", kogumispensioni makse";
+    var parts = [];
+    parts.push(
+      "Võrdlus kehtiva korraga: iga leibkonnatüübi ja laste arvu kohta on kaks tulpa. Ülemine (heledam) näitab kehtivat korda " + p.year +
+        ", alumine kodanikupalka. Summad on eurodes kuus kogu leibkonna kohta, palgaga: " + wageDescription(m) + ". " +
+        "Kahe töötava vanemaga peres on mõlemal sama palk. Eeldame, et mittetöötav vanem kehtivas süsteemis mingit toetust ei saa. Kodanikupalga korral saab ta täiskasvanu kodanikupalga."
+    );
+    parts.push(
+      "Tume püstkriips on leibkonna brutopalk. Hall osa on maksud ja maksed (" + taxes + "). Värviline osa on raha, mis leibkonnale kätte jääb: " +
+        "tööandjalt saadav neto ja riigilt saadav raha (kehtivas korras perehüvitised, kodanikupalgaga kodanikupalk)."
+    );
+    parts.push(
+      "Kui riigilt saadav raha ületab selle, mis tööandjalt pärast maksude kinnipidamist kätte jääb, katab see osa maksudest. " +
+        "Seda osa näitab sama värvi mustade joontega viirutatud ala brutopalga kriipsuni. Kui kätte jääv summa ületab brutopalga, on brutopalgast suurem osa viirutamata."
+    );
+    parts.push(
+      "Kodanikupalga tulbas näitab vahet kehtiva korraga võrreldes roheline või punane osa: roheline tähendab, et leibkonnale jääb kodanikupalgaga kätte rohkem kui kehtiva korra järgi, " +
+        "punane, et vähem. Brutopalga sisse jääv vahe on samuti viirutatud, brutopalgast suurem osa mitte. Paremal on vahe eurodes kuus."
+    );
+    if (s.wageMode === "edge") {
+      parts.push(
+        "Valikuga „piir ± summa“ jääb nulliga iga leibkonnale kodanikupalgaga kätte sama palju kui kehtiva korra järgi. " +
+          "Piirist kõrgema palga juures jääb kodanikupalgaga vähem kätte, madalama palga juures rohkem. Nooltega saab palka nihutada " + eurText(OFFSET_STEP) + " kaupa."
+      );
+    }
+    return parts;
   }
 
   function describe(m) {
@@ -3611,6 +3659,19 @@ var MAINTENANCE_SUPPORT_MAX = {
       ? "; ühtlane tulumaks " + percentText(p.f) + " kogu brutotulult."
       : "; ühtekuuluvusmaks " + percentText(p.a) + " kogu brutotulult, tulumaks endisel kujul.";
     parts.push(model);
+    if (s.compare) {
+      parts = parts.concat(describeCompare(m));
+    } else {
+      parts = parts.concat(describeThreshold(m));
+    }
+    return parts.concat(describeCommon(m)).map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("");
+  }
+
+  // Piiri joonise selgitus: mida tulp tähendab ja miks piir on selline
+  function describeThreshold(m) {
+    var p = m.p;
+    var s = m.s;
+    var parts = [];
     parts.push(
       "Tulp näitab brutopalka" + (s.household ? " (töötavate leibkonnaliikmete palk kokku)" : " töötava täiskasvanu kohta") +
         ", millest allpool on leibkonna netotulu kodanikupalgaga suurem kui kehtiva korra järgi. " +
@@ -3622,6 +3683,13 @@ var MAINTENANCE_SUPPORT_MAX = {
         : "Variandis 1 jääb senine tulumaks alles. Ühe ja kahe töötajaga peres on tulumaks erinev (üks või kaks maksuvaba tuluosa), aga kummaski peres on see mõlemas süsteemis sama, seega piiri see ei mõjuta. " +
           "Ühtekuuluvusmaks on protsent kogu brutopalgast, seepärast on leibkonna palgana kokku piir ühe ja kahe töötajaga peres sama."
     );
+    return parts;
+  }
+
+  // Selgitus, mis kehtib mõlemas režiimis: kehtiv kord, lapsed, sihtrühmad, eeldused
+  function describeCommon(m) {
+    var p = m.p;
+    var parts = [];
     var b = CHILD_BENEFITS[p.year];
     var current = "Kehtiv kord " + p.year + ": ";
     if (b) current += "lapsetoetus " + plainAmount(b.child12) + " € (3. lapsest " + plainAmount(b.child3plus) + " €), lasterikka pere toetus " +
@@ -3630,7 +3698,7 @@ var MAINTENANCE_SUPPORT_MAX = {
       plainAmount(MAINTENANCE_SUPPORT_MAX[p.year] || 0) + " € lapse kohta (eeldame, et eestkostjal kahe vanema eest).";
     parts.push(current);
     if (!p.childUbiOn) {
-      parts.push("Lapsed pole kodanikupalga sihtrühmas: laste toetused jäävad mõlemas süsteemis samaks, vahe tuleb ainult täiskasvanute kodanikupalgast ja maksudest.");
+      parts.push("Lapsed pole kodanikupalga sihtrühmas: laste perehüvitised jäävad mõlemas süsteemis samaks, vahe tuleb ainult täiskasvanute kodanikupalgast ja maksudest.");
     } else {
       parts.push(
         "Kodanikupalga korral asendab lapse kodanikupalk lapsetoetuse, üksikvanema lapse toetuse ja elatisabi; lasterikka pere toetus " +
@@ -3643,7 +3711,7 @@ var MAINTENANCE_SUPPORT_MAX = {
     extras.push(p.pensionOn ? "kogumispension arvestatud" : "kogumispension arvestamata");
     extras.push(!p.taxfreeX ? "maksuvaba tulu arvestamata" : p.year >= 2026 ? "maksuvaba tulu " + plainAmount(p.tfYear / 12) + " € kuus" : "maksuvaba tulu aastatulu järgi (maksuküür)");
     parts.push("Arvutuse eeldused kalkulaatori valikute järgi: " + extras.join(", ") + ".");
-    return parts.map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("");
+    return parts;
   }
 
   function eurSigned(v) {
@@ -3658,7 +3726,7 @@ var MAINTENANCE_SUPPORT_MAX = {
     var h = '<h3 class="tc-explain-title">Kuidas piir tekib: ' + esc(name) + ", " + esc(kidsLabel(e.n)) + "</h3>";
     h += '<p class="tc-explain-hint">Klõpsa diagrammi real, et näha selle leibkonna arvutust.</p>';
     if (!e.items.length) {
-      h += "<p>Kodanikupalgaga ei lisandu sellele leibkonnale toetusi, seega jääb neile mistahes palga juures vähem kätte.</p>";
+      h += "<p>Kodanikupalgaga ei lisandu sellele leibkonnale riigilt raha, seega jääb neile mistahes palga juures kehtiva korraga võrreldes vähem kätte.</p>";
       return h;
     }
     h += '<table class="tc-explain-table"><caption>Riigilt võrreldes kehtiva korraga, € kuus</caption><tbody>';
@@ -3667,7 +3735,7 @@ var MAINTENANCE_SUPPORT_MAX = {
     });
     h += '<tr class="tc-explain-sum"><td>Riigilt kokku</td><td class="' + (e.gain < 0 ? "is-less" : "is-more") + '">' + esc(eurSigned(e.gain)) + "</td></tr>";
     h += "</tbody></table>";
-    if (!p.childUbiOn && e.n > 0) h += "<p>Lapsed pole sihtrühmas: laste toetused jäävad mõlemas süsteemis samaks ega mõjuta piiri.</p>";
+    if (!p.childUbiOn && e.n > 0) h += "<p>Lapsed pole sihtrühmas: laste perehüvitised jäävad mõlemas süsteemis samaks ega mõjuta piiri.</p>";
 
     var pc = e.perChild;
     if (pc !== null) {
@@ -3686,21 +3754,21 @@ var MAINTENANCE_SUPPORT_MAX = {
 
     var tax;
     if (e.w === 0) {
-      tax = "Toetusi ei lisandu juurde, seega on sellel leibkonnal sõltumata palgast netotulu väiksem kui kehtiva korraga.";
+      tax = "Riigilt ei lisandu raha, seega jääb sellele leibkonnale sõltumata palgast kehtiva korraga võrreldes vähem kätte.";
     } else if (e.w === Infinity) {
-      tax = "Lisanduvaid toetusi ei kata maksude vahe ka siis, kui töötaja brutopalk on " + eurText(MAX_WAGE) + ".";
+      tax = "Riigilt lisanduv raha ületab maksude vahe ka siis, kui töötaja brutopalk on " + eurText(MAX_WAGE) + ": kehtiva korraga võrreldes jääb rohkem kätte.";
     } else if (!isFinite(e.w)) {
       tax = "";
     } else if (p.scenario === 2) {
       tax = "Ühtlane tulumaks " + percentText(p.f) + " asendab senise tulumaksu" + (e.tf > 0 ? " ja maksuvaba tulu" : "") +
         ", seega on töötaja maksud kodanikupalgaga suuremad ja vahe kasvab palgaga. Töötaja brutopalga " + eurText(e.w) +
         " juures on lisamaks " + eurText(e.taxPerEarner) + (e.t.earners === 2 ? " töötaja kohta, kahe peale " + eurText(2 * e.taxPerEarner) : "") +
-        ". See on sama suur kui lisanduvad toetused: allpool seda palka jääb leibkonnale kodanikupalgaga rohkem, ülalpool vähem.";
+        ". See on sama suur kui riigilt lisanduv raha: allpool seda palka jääb leibkonnale kodanikupalgaga rohkem kätte, ülalpool vähem kui kehtiva korra järgi.";
     } else {
       var hh = e.w * e.t.earners;
       tax = "Ühtekuuluvusmaks võtab iga brutopalga euro pealt " + (p.a * 100).toFixed(2).replace(".", ",") + " senti (tulumaks jääb mõlemas süsteemis samaks). " +
         "Riigilt lisanduv raha " + eurText(e.gain) + " kulub maksuna ära leibkonna brutopalga " + fmt(e.gain) + " / " + percentText(p.a) + " = " + eurText(hh) +
-        " juures" + (e.t.earners === 2 ? " (2 × " + eurText(e.w) + ")" : "") + ". Allpool seda palka jääb leibkonnale kodanikupalgaga rohkem, ülalpool vähem kui kehtiva korra järgi.";
+        " juures" + (e.t.earners === 2 ? " (2 × " + eurText(e.w) + ")" : "") + ". Allpool seda palka jääb leibkonnale kodanikupalgaga rohkem kätte, ülalpool vähem kui kehtiva korra järgi.";
       if (pc !== null) {
         tax += " Iga laps nihutab piiri umbes " + eurSigned(pc.gain / p.a) + " võrra (" + fmt(pc.gain) + " / " + percentText(p.a) + ").";
         var large = getChildBenefits(p.year, 3).largeFamily;
@@ -3723,6 +3791,12 @@ var MAINTENANCE_SUPPORT_MAX = {
     var h = '<h3 class="tc-explain-title">Võrdlus: ' + esc(name) + ", " + esc(kidsLabel(e.n)) + "</h3>";
     h += '<p class="tc-explain-hint">' + esc("Brutopalk " + eurText(c.W) + " töötava täiskasvanu kohta" + (e.t.earners === 2 ? " (mõlemal vanemal)" : "") +
       ". Summad € kuus kogu leibkonna kohta. Klõpsa diagrammi real, et näha selle leibkonna arvutust.") + "</p>";
+    var dr = Math.round(c.diff);
+    h += "<p>" + esc(
+      dr === 0
+        ? "Selle palga juures jääb leibkonnale kodanikupalgaga kätte sama palju kui kehtiva korra järgi."
+        : "Selle palga juures jääb leibkonnale kodanikupalgaga kätte " + eurText(Math.abs(c.diff)) + " kuus " + (dr > 0 ? "rohkem" : "vähem") + " kui kehtiva korra järgi."
+    ) + "</p>";
     function cell(v, signed) {
       var r = Math.round(v);
       var cls = !signed || r === 0 ? "" : r > 0 ? ' class="is-more"' : ' class="is-less"';
@@ -3734,7 +3808,7 @@ var MAINTENANCE_SUPPORT_MAX = {
       ["Tööandjalt kätte", c.cur.E, c.ubi.E, c.ubi.E - c.cur.E],
       ["Riigilt", c.cur.B, c.ubi.B, c.ubi.B - c.cur.B],
     ];
-    h += '<table class="tc-explain-table tc-compare-table"><thead><tr><td></td><th scope="col">Kehtiv</th><th scope="col">Kodanikupalgaga</th><th scope="col">Vahe</th></tr></thead><tbody>';
+    h += '<table class="tc-explain-table tc-compare-table"><thead><tr><td></td><th scope="col">Kehtiv</th><th scope="col">Kodanikupalgaga</th><th scope="col">Vahe kehtivaga</th></tr></thead><tbody>';
     rows.forEach(function (r) {
       h += "<tr><td>" + esc(r[0]) + "</td>" + cell(r[1]) + cell(r[2]) + (r[3] === null ? "<td></td>" : cell(r[3], true)) + "</tr>";
     });
