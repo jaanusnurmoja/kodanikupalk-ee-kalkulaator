@@ -2948,10 +2948,10 @@ var MAINTENANCE_SUPPORT_MAX = {
     { id: "status", label: "Üksikvanem, ametliku staatusega", short: "Üksikvanem, ametliku staatusega", adults: 1, earners: 1, minKids: 1, singleParent: true, color: "#E46C0A" },
     {
       id: "nostatus", label: "Kasvatab lapsi üksinda, ilma üksikvanema staatuseta", short: "Üksinda, ilma staatuseta",
-      labelAlimony: "Kasvatab lapsi üksinda, ilma üksikvanema staatuseta, saab kehtivas süsteemis elatisabi", shortAlimony: "Üksinda, ilma staatuseta + elatisabi",
+      labelAlimony: "Kasvatab lapsi üksinda, ilma üksikvanema staatuseta, saab kehtivas süsteemis maksimaalset elatisabi", shortAlimony: "Üksinda, ilma staatuseta + elatisabi max.",
       adults: 1, earners: 1, minKids: 1, alimonyOption: true, color: "#8064A2",
     },
-    { id: "guardian", label: "Üksik eestkostja, kes saab kehtivas süsteemis maksimaalset elatisabi (mõlema vanema eest)", short: "Üksik eestkostja (2 × elatisabi)", adults: 1, earners: 1, minKids: 1, alimonyTimes: 2, color: "#9C7A00" },
+    { id: "guardian", label: "Üksik eestkostja, kes saab kehtivas süsteemis maksimaalset elatisabi (mõlema vanema eest)", short: "Üksik eestkostja (2 × elatisabi max.)", adults: 1, earners: 1, minKids: 1, alimonyTimes: 2, color: "#9C7A00" },
   ];
 
   var LAYOUTS = {
