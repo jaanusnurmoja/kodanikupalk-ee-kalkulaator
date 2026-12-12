@@ -42,6 +42,10 @@ if ($fabv == 'details')
   .family-chart-module .fc-side { margin: 0 0 10px; }
   .family-chart-module .fc-side-title { margin: 6px 0 6px; font-size: 15px; font-weight: 700; }
   .family-chart-module .fc-models { display: flex; flex-wrap: wrap; gap: 6px; }
+  .family-chart-module .fc-alimony { margin: 8px 0 0; font-size: 13px; line-height: 1.3; }
+  .family-chart-module .fc-alimony[hidden] { display: none; }
+  .family-chart-module .fc-alimony label { display: flex; align-items: flex-start; gap: 8px; margin: 0; cursor: pointer; }
+  .family-chart-module .fc-alimony input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; }
   .family-chart-module .fc-model { position: relative; display: block; flex: 1 1 140px; margin: 0; cursor: pointer; }
   .family-chart-module .fc-model input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
   .family-chart-module .fc-model-face { display: block; position: relative; padding: 7px 10px 7px 32px; border: 1px solid #b8c0cc; border-radius: 6px; background: #fff; color: #1f1f1f; font-size: 13px; line-height: 1.25; }
@@ -105,6 +109,11 @@ if ($fabv == 'details')
         <div class="fc-models" role="radiogroup" aria-labelledby="fc-model-title">
           <label class="fc-model"><input type="radio" name="taxscenario_chart" value="1" checked="checked" onchange="setTaxScenario(1);"><span class="fc-model-face"><b>Variant 1</b><small>ühtekuuluvusmaks</small></span></label>
           <label class="fc-model"><input type="radio" name="taxscenario_chart" value="2" onchange="setTaxScenario(2);"><span class="fc-model-face"><b>Variant 2</b><small>üks ja ainus tulumaks</small></span></label>
+        </div>
+        <!-- Maksimaalne elatisabi (JS: ubiTaxCalcCompare.js, 7b. osa). Peidetud (hidden), kui leibkonnas pole ühte täiskasvanut ja lapsi.
+             Sama valik on piiri mooduli märkeruudul #tc-alimony; JS hoiab need kaks ühesugused. -->
+        <div id="fc-alimony" class="fc-alimony" hidden>
+          <label><input type="checkbox" id="alimony_x" onchange="setAlimonyMax(this.checked);"><span>Staatuseta üksikvanem saab kehtivas süsteemis maksimaalset elatisabi</span></label>
         </div>
       </div>
       <div class="fc-main">

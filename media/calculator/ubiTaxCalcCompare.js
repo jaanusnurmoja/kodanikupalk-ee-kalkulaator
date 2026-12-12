@@ -1516,6 +1516,42 @@ var HOUSEHOLD_SCALED_FIELDS = [
 // Spanid, mille väärtuses on ka laste raha (kirjutatakse eraldi)
 var HOUSEHOLD_NET_FIELDS = ["netwage_std", "totalnet", "ubi", "ubi_std", "taxburden_std", "taxburden"];
 
+/*
+  Maksimaalne elatisabi kehtivas süsteemis (üksik täiskasvanu, lapsed; staatuseta üksikvanem).
+  Üks ühine valik kahe märkeruudu jaoks: #alimony_x (kalkulaatori diagrammi juures, maksumudeli nuppude all) ja
+  #tc-alimony (piiri mooduli valikud). Märkeruudud peegeldavad üksteist: kumbki muutus kutsub setAlimonyMax(), mis
+  kirjutab valiku mõlemasse ja arvutab uuesti (wageCalc joonistab ka piiri diagrammi). Algseisu loetakse märkeruutudelt
+  (brauser võib lehe uuesti laadimisel märkeruudu oleku taastada).
+  Mõju: ainult kehtiva korra lastele laekuvale rahale (n * MAINTENANCE_SUPPORT_MAX[aasta]). Kodanikupalga korral kaob
+  elatisabi, kui lapsed on sihtrühmas (lapse kodanikupalk asendab selle), muidu säilib mõlemas süsteemis (nagu muud
+  laste perehüvitised). Sama reegel on piiri joonise childMoney()-s.
+*/
+var alimonyMax = null;
+
+function isAlimonyMax() {
+  if (alimonyMax === null) {
+    alimonyMax = ["alimony_x", "tc-alimony"].some(function (id) {
+      var box = byId(id);
+      return box !== null && box.checked === true;
+    });
+  }
+  return alimonyMax;
+}
+
+function syncAlimonyBoxes() {
+  var on = isAlimonyMax();
+  ["alimony_x", "tc-alimony"].forEach(function (id) {
+    var box = byId(id);
+    if (box !== null && box.checked !== on) box.checked = on;
+  });
+}
+
+function setAlimonyMax(on) {
+  alimonyMax = on === true;
+  syncAlimonyBoxes();
+  wageCalc();
+}
+
 // Loeb leibkonna sisendid. Puuduvad väljad (vana HTML) tähendavad: 1 täiskasvanu, 0 last.
 function readHousehold(c) {
   var adultsBox = byId("adults2_x");
@@ -1527,7 +1563,9 @@ function readHousehold(c) {
     children: children,
     allowance: 0, // lapsetoetus kuus (senine kord)
     largeFamily: 0, // suurpere toetus kuus (senine kord)
-    childStd: 0, // laste raha kuus senise korra järgi
+    childStd: 0, // laste raha kuus senise korra järgi (lapsetoetus + suurperetoetus + valikul maksimaalne elatisabi)
+    alimony: 0, // maksimaalne elatisabi kuus senise korra järgi (ainult 1 täiskasvanu + lapsed + märgitud valik)
+    alimonyKept: 0, // kodanikupalga korra korral säilinud elatisabi kuus (ainult kui keepsOldBenefits)
     childUbiOn: false, // kas lapsed kuuluvad kodanikupalga sihtrühma (märkeruut "child")
     childUbiEach: 0, // kodanikupalk ühele lapsele kuus
     childUbi: 0, // laste kodanikupalk kuus kokku
@@ -1540,7 +1578,8 @@ function readHousehold(c) {
     var benefits = getChildBenefits(c.year, children);
     hh.allowance = benefits.allowance;
     hh.largeFamily = benefits.largeFamily;
-    hh.childStd = benefits.total;
+    hh.alimony = hh.adults === 1 && isAlimonyMax() ? children * (MAINTENANCE_SUPPORT_MAX[Number(c.year)] || 0) : 0;
+    hh.childStd = benefits.total + hh.alimony;
     hh.childUbiOn = isChildGroupTargeted();
     hh.childUbiEach = getChildUbiMonthly(c.ubiPerMonth);
     hh.childUbi = hh.childUbiOn ? children * hh.childUbiEach : 0;
@@ -1552,7 +1591,8 @@ function readHousehold(c) {
     hh.keepsOldBenefits = !hh.childUbiOn;
     hh.allowanceKept = hh.keepsOldBenefits ? hh.allowance : 0;
     hh.largeKept = hh.largeFamily > 0 && (hh.keepsOldBenefits || isLargeFamilyBenefitKept()) ? hh.largeFamily : 0;
-    hh.ubiExtra = hh.childUbi + hh.allowanceKept + hh.largeKept;
+    hh.alimonyKept = hh.keepsOldBenefits ? hh.alimony : 0;
+    hh.ubiExtra = hh.childUbi + hh.allowanceKept + hh.largeKept + hh.alimonyKept;
   }
   return hh;
 }
@@ -1596,12 +1636,14 @@ function describeHousehold(hh) {
   if (hh.children > 0) {
     text += " Lastele laekub senise korra järgi " + formatEur(hh.childStd) + " € (lapsetoetus " + formatEur(hh.allowance) + " €";
     if (hh.largeFamily > 0) text += ", suurperetoetus " + formatEur(hh.largeFamily) + " €";
+    if (hh.alimony > 0) text += ", maksimaalne elatisabi " + formatEur(hh.alimony) + " €";
     text += ")";
     if (hh.childUbiOn) {
       text += "; kodanikupalgaga " + hh.children + " × " + formatEur(hh.childUbiEach) + " = " + formatEur(hh.childUbi) + " €";
       if (hh.largeKept > 0) text += ", lisaks säilib suurperetoetus " + formatEur(hh.largeKept) + " €";
+      if (hh.alimony > 0) text += ", elatisabi selles mudelis ei lisandu";
     } else {
-      text += "; kodanikupalka lastele ei maksta (lapsed pole sihtrühmas), seega senised perehüvitised säilivad";
+      text += "; kodanikupalka lastele ei maksta (lapsed pole sihtrühmas), seega senised perehüvitised" + (hh.alimony > 0 ? " ja elatisabi" : "") + " säilivad";
     }
     text += ".";
   }
@@ -1619,6 +1661,13 @@ function applyHousehold(c) {
   }
   var extraLabel = byId("ubi_label_extra");
   if (extraLabel !== null) setHidden(extraLabel, !(hh.childStd > 0));
+  var alimonyLabel = byId("ubi_label_alimony");
+  if (alimonyLabel !== null) setHidden(alimonyLabel, !(hh.alimony > 0));
+  syncAlimonyBoxes();
+  // Elatisabi märkeruut diagrammi juures on mõttekas vaid ühe täiskasvanu ja laste korral (ülejäänud valikuga ei muutu midagi)
+  var alimonyBox = byId("alimony_x");
+  var alimonyWrap = byId("fc-alimony");
+  if (alimonyBox !== null && alimonyWrap !== null) alimonyWrap.hidden = !(hh.adults === 1 && hh.children > 0);
   if (!isHousehold) return;
 
   // net- ja maksukoormuse read: arvutatakse ühe täiskasvanu väärtustest, enne kui need üle kirjutatakse
@@ -1999,9 +2048,10 @@ function chartStageHtml(prefix, svg, labels, width, height) {
     l36: { label: "Lasterikka pere toetus (3–6 last)", color: "#8064A2", dark: true },
     l7: { label: "Lasterikka pere toetus (7+ last)", color: "#5B4580", dark: true },
     kid: { label: "Laps", color: "#A9D7E2", dark: false },
+    ali: { label: "Elatisabi (max.)", color: "#E3B7A0", dark: false },
   };
   // Legendi ja lõikude järjekord
-  var SEGMENT_ORDER = ["gross", "social", "uiEr", "emp", "uiEe", "pens", "coh", "tax", "flat", "par", "l36", "l7", "kid"];
+  var SEGMENT_ORDER = ["gross", "social", "uiEr", "emp", "uiEe", "pens", "coh", "tax", "flat", "par", "l36", "l7", "kid", "ali"];
   var HATCH_CSS = "repeating-linear-gradient(45deg,#FFC000 0 3px,#8CA3B8 3px 6px)";
 
   // Joonise mõõdud (viewBox-i ühikutes). Lai paigutus (>= 500 px) ja kitsas paigutus (telefon, külgveerg):
@@ -2190,9 +2240,12 @@ function chartStageHtml(prefix, svg, labels, width, height) {
       desc.model += ", lapse kodanikupalk " + eurText(hh.childUbiEach);
     }
     if (hh.keepsOldBenefits) {
-      desc.note = "Lapsed ei kuulu selles mudelis kodanikupalga sihtrühma, seega säilib neile senine perehüvitiste süsteem (lapsetoetus ja suurperetoetus).";
+      desc.note = "Lapsed ei kuulu selles mudelis kodanikupalga sihtrühma, seega säilib neile senine perehüvitiste süsteem (lapsetoetus ja suurperetoetus" + (hh.alimonyKept > 0 ? ", elatisabi" : "") + ").";
     } else if (hh.largeKept > 0) {
       desc.note += (desc.note ? " " : "") + "Lasterikka pere toetus säilib kodanikupalgaga (lapsetoetuste kärbe pole märgitud).";
+    }
+    if (hh.alimony > 0) {
+      desc.note += (desc.note ? " " : "") + "Senise korra tulbas on lastele arvestatud ka maksimaalne elatisabi (" + hh.children + "\u00a0×\u00a0" + eurText(hh.alimony / hh.children) + ").";
     }
     return desc;
   }
@@ -2243,6 +2296,7 @@ function chartStageHtml(prefix, svg, labels, width, height) {
       childAllowanceList(c.year, hh.children).forEach(function (v) {
         addSeg(netUbi, "kid", v);
       });
+      addSeg(netUbi, "ali", hh.alimonyKept);
     }
     bars.push(makeBar(netUbiLabel(hh, ubiMonthly), netUbi));
 
@@ -2253,6 +2307,7 @@ function chartStageHtml(prefix, svg, labels, width, height) {
     childAllowanceList(c.year, hh.children).forEach(function (v) {
       addSeg(netStd, "kid", v);
     });
+    addSeg(netStd, "ali", hh.alimony);
     bars.push(makeBar("Neto: " + c.year, netStd));
 
     var has = function (segs) {
@@ -3064,7 +3119,6 @@ var MAINTENANCE_SUPPORT_MAX = {
       var cb = document.querySelector('input[name="tc_type"][value="' + t.id + '"]');
       show[t.id] = cb === null ? true : cb.checked === true;
     });
-    var alimony = el("tc-alimony");
     var maxKids = el("tc-maxkids");
     var unit = el("tc-unit");
     var mk = maxKids === null ? 4 : parseInt(maxKids.value, 10);
@@ -3075,7 +3129,7 @@ var MAINTENANCE_SUPPORT_MAX = {
     var isCompare = compare !== null && compare.checked === true;
     return {
       show: show,
-      alimony: alimony !== null && alimony.checked === true,
+      alimony: isAlimonyMax(),
       maxKids: mk >= 1 && mk <= 9 ? mk : 4,
       household: !isCompare && unit !== null && unit.value === "household",
       compare: isCompare,
@@ -3689,6 +3743,7 @@ var MAINTENANCE_SUPPORT_MAX = {
   // Selgitus, mis kehtib mõlemas režiimis: kehtiv kord, lapsed, sihtrühmad, eeldused
   function describeCommon(m) {
     var p = m.p;
+    var s = m.s;
     var parts = [];
     var b = CHILD_BENEFITS[p.year];
     var current = "Kehtiv kord " + p.year + ": ";
@@ -3697,6 +3752,11 @@ var MAINTENANCE_SUPPORT_MAX = {
     current += "üksikvanema lapse toetus " + plainAmount(SINGLE_PARENT_BENEFIT[p.year] || 0) + " € ja elatisabi kuni " +
       plainAmount(MAINTENANCE_SUPPORT_MAX[p.year] || 0) + " € lapse kohta (eeldame, et eestkostjal kahe vanema eest).";
     parts.push(current);
+    parts.push(
+      s.alimony
+        ? "Staatuseta üksikvanema kehtivas korras on arvestatud maksimaalne elatisabi " + plainAmount(MAINTENANCE_SUPPORT_MAX[p.year] || 0) + " € lapse kohta (sama valik, mis kalkulaatori diagrammi ja tabeli juures)."
+        : "Staatuseta üksikvanema kehtivas korras elatisabi ei arvestata (märkeruut „Staatuseta üksikvanem saab kehtivas süsteemis maksimaalset elatisabi“)."
+    );
     if (!p.childUbiOn) {
       parts.push("Lapsed pole kodanikupalga sihtrühmas: laste perehüvitised jäävad mõlemas süsteemis samaks, vahe tuleb ainult täiskasvanute kodanikupalgast ja maksudest.");
     } else {
@@ -3923,7 +3983,9 @@ var MAINTENANCE_SUPPORT_MAX = {
     if (root === null) return;
     bound = true;
     root.addEventListener("change", function (e) {
-      if (e.target && e.target.closest && e.target.closest(".tc-controls")) draw(false);
+      if (e.target && e.target.id === "tc-alimony" && typeof setAlimonyMax === "function") {
+        setAlimonyMax(e.target.checked === true); // ühine valik kalkulaatori märkeruuduga #alimony_x; wageCalc joonistab ka piiri
+      } else if (e.target && e.target.closest && e.target.closest(".tc-controls")) draw(false);
     });
     // Summa lahtrid: joonista ka trükkimise ajal; nooled nihutavad piiri OFFSET_STEP euro kaupa
     root.addEventListener("input", function (e) {
