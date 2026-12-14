@@ -227,3 +227,27 @@ Jaanuse enda parandused (`639dd81`) on aluseks. Lisatud:
 JS-i viide `?v=20261208`.
 
 Test (`kalkulaator/test/piir.js`): võrdlusrežiimi selgitus erineb piiri selgitusest ja sisaldab viirutuse, rohelise ja "piir ± summa" lõike; ühised osad on alles; piiri ja võrdluse tekstides pole "kaotaja", "võitja" ega "kaotab"; üldnimetust "toetused" pole; HTML-i ja JS-i leibkonnatüüpide sildid on samad; eelmised kontrollid (144 leibkonda, 60 võrdlust) läbivad. Visuaalselt kontrollitud laiustel 820 ja 390 px.
+
+---
+
+# Maksimaalne elatisabi algses kalkulaatoris (haru `elatisabi-kalkulaatoris`, Jaanuse commiti "Arvutustes kasutatakse maksimaalset elatisabi" järel)
+
+**Põhjus.** Piiri mooduli märkeruut "Staatuseta üksikvanem saab kehtivas süsteemis maksimaalset elatisabi" mõjutas ainult piiri ja võrdlusjoonist, kalkulaatori tabel ja diagramm elatisabi ei arvestanud. Seetõttu võisid ühe ja sama leibkonna kohta kalkulaatori ja piiri/võrdlusjoonise sõnumid minna vastuollu. Nüüd on elatisabi üks ühine valik.
+
+**1. Uus märkeruut `#alimony_x` diagrammi juures** (`03-diagramm.phtml`): maksumudeli nuppude all, diagrammist vasakul (kitsal ekraanil nuppude all, diagrammi kohal). Silt on sama mis piiri mooduli märkeruudul. Märkeruut on peidus (`hidden`), kui leibkonnas pole täpselt ühte täiskasvanut ja vähemalt ühte last (muul juhul valik tulemust ei muuda). Valik jääb peidetuna kehtima ja kehtib piiri joonisel edasi.
+
+**2. Üks ühine valik, kaks märkeruutu** (JS 7b. osa: `isAlimonyMax`, `syncAlimonyBoxes`, `setAlimonyMax`). `#alimony_x` ja piiri mooduli `#tc-alimony` peegeldavad üksteist: kumbki muutus kutsub `setAlimonyMax()`, mis kirjutab valiku mõlemasse ja käivitab `wageCalc()` (see joonistab ka piiri). `readSettings().alimony` loeb sama valikut. Algseisu loetakse märkeruutudelt (brauseri taastatud olek).
+
+**3. Elatisabi on kalkulaatori laste raha osa** (`readHousehold`): `hh.alimony = lapsi × MAINTENANCE_SUPPORT_MAX[aasta]` (1 täiskasvanu, valik märgitud), `hh.childStd` sisaldab seda.
+- Kodanikupalga korral elatisabi kaob, kui lapsed on sihtrühmas (lapse kodanikupalk asendab selle). Kui lapsed pole sihtrühmas, jääb see mõlemasse süsteemi (`hh.alimonyKept`, nagu muud laste perehüvitised), seega vahet ei muuda. Sama reegel on piiri joonise `childMoney()`-s.
+- Tabel: "Netotulu kokku" ja "Riigilt tagasi" senise korra read, maksukoormus ja protsendid arvutuvad juba `childStd`-ist. Rea silt saab juurde "ja elatisabi" (`#ubi_label_alimony`, näidatakse/peidetakse klassiga `d-none`).
+- Märkus tabeli kohal (`describeHousehold`): "…maksimaalne elatisabi X €… elatisabi selles mudelis ei lisandu" / "senised perehüvitised ja elatisabi säilivad".
+- Diagramm: uus lõik `ali` ("Elatisabi (max.)", legendis) senise korra tulbas (ja kodanikupalga tulbas, kui lapsed pole sihtrühmas); diagrammi all märkus "Senise korra tulbas on lastele arvestatud ka maksimaalne elatisabi (2 × 200 €)".
+
+**4. Selgitus võrdlus-/piirijoonise kohal** (`describeCommon`, mõlemas režiimis): "Staatuseta üksikvanema kehtivas korras on arvestatud maksimaalne elatisabi X € lapse kohta (sama valik, mis kalkulaatori diagrammi ja tabeli juures)." või "… elatisabi ei arvestata (märkeruut …)". See on Jaanuse pakutud alternatiivne lahendus lisaks märkeruudule.
+
+JS-i viide `?v=20261212`.
+
+**Test** (`kalkulaator/test/piir.js`, jsdom): märkeruudu nähtavus (0 last / 2 täiskasvanut / 1 + lapsed); tabeli senise korra neto kasvab `lapsi × max`; kodanikupalga neto ei muutu; märkuse ja diagrammi tekstid; mõlemasuunaline sünkroon; **piir (`thresholdFor`) ilma valiku ülekirjutuseta kattub kalkulaatori tabeli netovõrdsusega** (2026, 2024, 2023; 1–3 last; suurim vahe 0,000 €); lapsed sihtrühmast väljas: elatisabi ei muuda vahet; võrdlusrežiimi selgituses on märge. Uuendatud ka vana sildiregex pärast Jaanuse sõnastusmuudatust ("saab kehtivas süsteemis maksimaalset elatisabi").
+
+**Küsimus Jaanusele:** mooduli pealkiri ja vahekaardi nimi on endiselt "Võitjate ja kaotajate piir". Kas nimetada ümber, nt "Netotulu võidu piir"?
