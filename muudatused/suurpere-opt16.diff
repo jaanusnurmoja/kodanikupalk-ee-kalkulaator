@@ -1,0 +1,122 @@
+diff --git a/media/calculator/ubiTaxCalcCompare.js b/media/calculator/ubiTaxCalcCompare.js
+index af12d40..ad3e4f1 100644
+--- a/media/calculator/ubiTaxCalcCompare.js
++++ b/media/calculator/ubiTaxCalcCompare.js
+@@ -686,18 +686,20 @@ function getAdultUbiMonthly(ubiPerMonth) {
+ 
+ /*
+   Suurperetoetuse säilimine kodanikupalga korra korral.
+-  Fabriku kärpekohtade loetelus on lapsetoetused ja suurperetoetused koos ühes reas ("Peretoetused: kõik
+-  asendatavad, v.a. van. hüv."). ubiCostReducers annab selle rea märkeruudule id "child_value_eur_<nr>"; sama
+-  prefiksi saavad aga ka teised "Pere"-nimelised read (nt vanemahüvitis), seega ainult prefiksi järgi ei piisa.
++  Fabriku kärpekohtade loetelus on suurperetoetus kas koos lapsetoetustega ühes reas ("Peretoetused: kõik
++  asendatavad, v.a. van. hüv.", opt_name_ro = 1; nii on seni olnud kõik aastad) või eraldi reas (opt_name_ro = 16).
++  Lapsetoetuste enda eraldi rea opt_name_ro on 17; see suurperetoetuse säilimist ei mõjuta.
++  ubiCostReducers annab rea märkeruudule id "child_value_eur_<nr>"; sama prefiksi saavad aga ka teised
++  "Pere"-nimelised read (nt vanemahüvitis), seega ainult prefiksi järgi ei piisa.
+   Õige rea tunneb ära samas tr-is oleva välja ubi_cost_cut_opt_values___opt_name_ro_<nr> järgi: selle
+-  sisu peab olema FAMILY_BENEFIT_CUT_OPT_NAME (1).
+-  Kui see kärbe pole märgitud, siis lapsetoetusi ja suurperetoetusi ei kärbita ja suurperetoetus säilib: see
++  sisu peab olema üks FAMILY_BENEFIT_CUT_OPT_NAMES väärtustest (1 või 16).
++  Kui selline kärbe (kõik sellised read) pole märgitud, siis suurperetoetust ei kärbita ja see säilib: see
+   lisatakse kodanikupalga variandi netotulule ja riigilt laekuva raha hulka (readHousehold: hh.largeKept).
+   Märkeruudu seis loetakse `checked` järgi. Kui sihtrühm "lapsed" on maha võetud, on kärpekohad välja lülitatud
+   ja senised perehüvitised säilivad täies mahus (readHousehold: hh.keepsOldBenefits); seda funktsiooni siis ei vaadata.
+   Kui sellist märkeruutu lehel pole (nt aasta lähteandmetes pole kärpekohta), käitutakse nagu varem: ei säili.
+ */
+-var FAMILY_BENEFIT_CUT_OPT_NAME = 1;
++var FAMILY_BENEFIT_CUT_OPT_NAMES = [1, 16]; // 1 = lapsetoetused + suurperetoetused koos, 16 = ainult suurperetoetused
+ 
+ function getFamilyBenefitCutBoxes() {
+   var boxes = [];
+@@ -707,7 +709,7 @@ function getFamilyBenefitCutBoxes() {
+     var id = all[i].id;
+     if (id.indexOf(prefix) !== 0) continue;
+     var optName = byId("ubi_cost_cut_opt_values___opt_name_ro_" + id.slice(prefix.length));
+-    if (optName !== null && Number(optName.innerHTML.replace(/<[^>]*>/g, "").trim()) === FAMILY_BENEFIT_CUT_OPT_NAME) {
++    if (optName !== null && FAMILY_BENEFIT_CUT_OPT_NAMES.indexOf(Number(optName.innerHTML.replace(/<[^>]*>/g, "").trim())) !== -1) {
+       boxes.push(all[i]);
+     }
+   }
+@@ -1495,7 +1497,7 @@ function calcPercentages(c) {
+  *      - eurod * täiskasvanute arv (1 või 2; mõlemal sama tulu)
+  *      - Netotulu kokku, senise korra järgi: + lastetoetus ja suurpere toetus (CHILD_BENEFITS)
+  *      - Netotulu kokku, kodanikupalgaga: + laste kodanikupalk (laste arv * lapse summa) ja säilinud
+- *        suurperetoetus (kui lapsetoetuste kärbe pole märgitud, vt isLargeFamilyBenefitKept)
++ *        suurperetoetus (kui suurperetoetuse kärbe pole märgitud, vt isLargeFamilyBenefitKept)
+  *      - "Riigilt tagasi" ja "Tegelik (neto) maksukoormus" ridadel samad lisandused
+  *    Üks täiskasvanu ja 0 last (vaikimisi): tabelit ei muudeta.
+  *    Diagrammid jäävad ühe täiskasvanu kohta (nende väärtused salvestab calcChartValues).
+@@ -1586,7 +1588,7 @@ function readHousehold(c) {
+     /*
+       Lapsed pole sihtrühmas: nende senised perehüvitised on kärpekohtadena välja lülitatud (toggleCostReducers),
+       seega neid ei kärbita ja kodanikupalga korral jätkub laste osas senine süsteem: lapsetoetus ja suurperetoetus
+-      säilivad täies mahus. Muidu säilib suurperetoetus ainult siis, kui lapsetoetuste kärbe pole märgitud.
++      säilivad täies mahus. Muidu säilib suurperetoetus ainult siis, kui suurperetoetuse kärbe pole märgitud.
+     */
+     hh.keepsOldBenefits = !hh.childUbiOn;
+     hh.allowanceKept = hh.keepsOldBenefits ? hh.allowance : 0;
+@@ -2012,8 +2014,8 @@ function chartStageHtml(prefix, svg, labels, width, height) {
+  *     2. Brutopalk       = tööandjalt kättesaadav neto + mahaarvamised
+  *                          (variant 1: ühtekuuluvusmaks + tulumaks; variant 2: ühtlane tulumaks)
+  *     3. Neto: KdP <summa> €  = tööandjalt kättesaadav neto + vanemate ja laste kodanikupalk
+- *                               + suurperetoetus, kui lapsetoetuste kärbe (child_value_eur_<nr> real, mille
+- *                               opt_name_ro_<nr> = 1) pole märgitud.
++ *                               + suurperetoetus, kui lapsetoetuste / suurperetoetuse kärbe (child_value_eur_<nr>
++ *                               real, mille opt_name_ro_<nr> = 1 või 16) pole märgitud.
+  *                               Silt: "Neto: KdP 600 €"; kui lapse summa erineb täiskasvanu omast, teisel real
+  *                               "(laps 300 €)" (vt netUbiLabel).
+  *     4. Neto: <aasta>        = tööandjalt kättesaadav neto + senise korra järgi lastele makstav raha
+@@ -2242,7 +2244,7 @@ function chartStageHtml(prefix, svg, labels, width, height) {
+     if (hh.keepsOldBenefits) {
+       desc.note = "Lapsed ei kuulu selles mudelis kodanikupalga sihtrühma, seega säilib neile senine perehüvitiste süsteem (lapsetoetus ja suurperetoetus" + (hh.alimonyKept > 0 ? ", elatisabi" : "") + ").";
+     } else if (hh.largeKept > 0) {
+-      desc.note += (desc.note ? " " : "") + "Lasterikka pere toetus säilib kodanikupalgaga (lapsetoetuste kärbe pole märgitud).";
++      desc.note += (desc.note ? " " : "") + "Lasterikka pere toetus säilib kodanikupalgaga (lasterikka pere toetuse kärbe pole märgitud).";
+     }
+     if (hh.alimony > 0) {
+       desc.note += (desc.note ? " " : "") + "Senise korra tulbas on lastele arvestatud ka maksimaalne elatisabi (" + hh.children + "\u00a0×\u00a0" + eurText(hh.alimony / hh.children) + ").";
+@@ -2942,7 +2944,7 @@ function chartStageHtml(prefix, svg, labels, width, height) {
+  *     - kodanikupalk täiskasvanule (0, kui täiskasvanud pole sihtrühmas) ja lapsele (eraldi summa või põhisumma),
+  *     - lapsed pole sihtrühmas: kõik senised laste toetused jäävad mõlemas süsteemis samaks,
+  *     - lapsed on sihtrühmas: lapse kodanikupalk asendab lapsetoetuse, üksikvanema lapse toetuse ja elatisabi;
+- *       suurperetoetus säilib ainult siis, kui peretoetuste kärbe pole märgitud (isLargeFamilyBenefitKept).
++ *       suurperetoetus säilib ainult siis, kui suurperetoetuse kärbe pole märgitud (isLargeFamilyBenefitKept).
+  *   Maksumäärad tulevad päisest (#addedTax, #newFlatTax) ehk järgivad kodanikupalga summat, sihtrühmi ja kärpeid.
+  *
+  *   Seos arvutusega: wageCalc() kutsub renderThresholdChart(c) pärast applyHousehold()-i. See ainult loeb c-d ja
+@@ -3762,7 +3764,7 @@ var MAINTENANCE_SUPPORT_MAX = {
+     } else {
+       parts.push(
+         "Kodanikupalga korral asendab lapse kodanikupalk lapsetoetuse, üksikvanema lapse toetuse ja elatisabi; lasterikka pere toetus " +
+-          (p.largeKept ? "säilib (peretoetuste kärbe pole märgitud)." : "kaob (peretoetuste kärbe on märgitud).")
++          (p.largeKept ? "säilib (lasterikka pere toetuse kärbe pole märgitud)." : "kaob (lasterikka pere toetuse kärbe on märgitud).")
+       );
+     }
+     if (!p.adultsTargeted) parts.push("Täiskasvanud pole kodanikupalga sihtrühmas: täiskasvanu kodanikupalk on 0 €.");
+diff --git a/moodulid/kalkulaator-uus.phtml b/moodulid/kalkulaator-uus.phtml
+index 3027f54..291c922 100644
+--- a/moodulid/kalkulaator-uus.phtml
++++ b/moodulid/kalkulaator-uus.phtml
+@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
+       </noscript>
+ 
+ 
+-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261212"></script>
++      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261214"></script>
+ 
+       <script>checkPeople();</script>
+ 
+diff --git a/moodulid/osad/01-top.phtml b/moodulid/osad/01-top.phtml
+index 1869ebf..35aea58 100644
+--- a/moodulid/osad/01-top.phtml
++++ b/moodulid/osad/01-top.phtml
+@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
+       </noscript>
+ 
+ 
+-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261212"></script>
++      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261214"></script>
+ 
+       <script>checkPeople();</script>
+ 
