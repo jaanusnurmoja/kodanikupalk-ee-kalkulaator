@@ -85,3 +85,23 @@ Tulemus oli teine kui siis, kui täiskasvanule on 0 ja lapsele eraldi 300.
   tegelikku sihtrühma ei eristata).
 - Lapsetoetus ise (mitte suurperetoetus) KdP variandile ei lisandu, nagu ka varem.
 - JS-failile viitava `?v=20261120` parameetri (osa `01-top.phtml`) võib vaja minna tõsta, et brauser võtaks uue faili.
+
+---
+
+# Suurperetoetus eraldi kärperea korral (haru `suurpere-opt16`)
+
+Fabriku andmetabelisse lisandus ridu, kus lapsetoetused ja lasterikka pere toetused on eraldi. Seega ei piisa enam sellest, et suurperetoetuse säilimist otsustab ainult rida `opt_name_ro` = 1.
+
+**Reegel:** suurperetoetus (lasterikka pere toetus) säilib kodanikupalga korral, kui rida, kus `ubi_cost_cut_opt_values___opt_name_ro_<nr>` on **1 või 16**, ei kuulu kärpimisele (märkeruut `child_value_eur_<nr>` pole märgitud). Kui selliseid ridu on mitu, peavad kõik olema märkimata.
+
+| `opt_name_ro` | Tähendus | Mõju suurperetoetusele |
+|---|---|---|
+| 1 | lapsetoetused + suurperetoetused koos ("kõik asendatavad, v.a. vanemahüvitis"), seni kõikide aastate andmetes | otsustab (nagu varem) |
+| 16 | ainult suurperetoetused | otsustab |
+| 17 | ainult tavalised lapsetoetused | ei mõjuta |
+
+Kood: `FAMILY_BENEFIT_CUT_OPT_NAME = 1` asendati loendiga `FAMILY_BENEFIT_CUT_OPT_NAMES = [1, 16]` (`getFamilyBenefitCutBoxes`); `isLargeFamilyBenefitKept()` on muus osas sama. See otsustab nii kalkulaatori tabeli, leibkonna diagrammi kui ka piiri/võrdlusjoonise. Sõnastus on "suurperetoetuse / lasterikka pere toetuse kärbe" (varem "lapsetoetuste kärbe", mis ei vastaks enam reale 16). Kui kärpekohta lehel pole, käitub kalkulaator nagu varem (ei säili). JS-i viide `?v=20261214`.
+
+**Test** (`kalkulaator/test/piir.js`, jsdom, Fabriku read simuleeritud): kärperida puudub → ei säili; 1 või 16 märkimata → säilib; märgitud → ei säili; ainult 17 → ei säili; 17 märkimata ja 16 märgitud → ei säili; 17 märgitud ja 16 märkimata → säilib; muu `opt_name_ro` ei loe; 3 lapsega tabelis kasvab kodanikupalga neto, kui 16 pole kärbitud, ja jääb samaks, kui on kärbitud. Kõik varasemad kontrollid läbivad.
+
+**Märkus:** lapsetoetused ise (rida 17) asendab lapse kodanikupalk endiselt alati, kui lapsed on sihtrühmas; rea 17 märkimata jätmine praegu lapsetoetust ei säilita. Kui see peaks nii olema (analoogselt suurperetoetusega), tuleb see eraldi otsustada.
