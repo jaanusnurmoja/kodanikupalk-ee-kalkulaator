@@ -1,0 +1,232 @@
+diff --git a/media/calculator/ubiTaxCalcCompare.js b/media/calculator/ubiTaxCalcCompare.js
+index ad3e4f1..8182a10 100644
+--- a/media/calculator/ubiTaxCalcCompare.js
++++ b/media/calculator/ubiTaxCalcCompare.js
+@@ -688,7 +688,8 @@ function getAdultUbiMonthly(ubiPerMonth) {
+   Suurperetoetuse säilimine kodanikupalga korra korral.
+   Fabriku kärpekohtade loetelus on suurperetoetus kas koos lapsetoetustega ühes reas ("Peretoetused: kõik
+   asendatavad, v.a. van. hüv.", opt_name_ro = 1; nii on seni olnud kõik aastad) või eraldi reas (opt_name_ro = 16).
+-  Lapsetoetuste enda eraldi rea opt_name_ro on 17; see suurperetoetuse säilimist ei mõjuta.
++  Lapsetoetuste enda eraldi rea opt_name_ro on 17; see suurperetoetuse säilimist ei mõjuta, küll aga lapsetoetuse
++  säilimist (isChildAllowanceKept: read 1 ja 17 - kui need pole kärbitud, jääb lapsetoetus kodanikupalga korral alles).
+   ubiCostReducers annab rea märkeruudule id "child_value_eur_<nr>"; sama prefiksi saavad aga ka teised
+   "Pere"-nimelised read (nt vanemahüvitis), seega ainult prefiksi järgi ei piisa.
+   Õige rea tunneb ära samas tr-is oleva välja ubi_cost_cut_opt_values___opt_name_ro_<nr> järgi: selle
+@@ -700,8 +701,10 @@ function getAdultUbiMonthly(ubiPerMonth) {
+   Kui sellist märkeruutu lehel pole (nt aasta lähteandmetes pole kärpekohta), käitutakse nagu varem: ei säili.
+ */
+ var FAMILY_BENEFIT_CUT_OPT_NAMES = [1, 16]; // 1 = lapsetoetused + suurperetoetused koos, 16 = ainult suurperetoetused
++var CHILD_ALLOWANCE_CUT_OPT_NAMES = [1, 17]; // 1 = lapsetoetused + suurperetoetused koos, 17 = ainult lapsetoetused
+ 
+-function getFamilyBenefitCutBoxes() {
++function getFamilyBenefitCutBoxes(optNames) {
++  optNames = optNames || FAMILY_BENEFIT_CUT_OPT_NAMES;
+   var boxes = [];
+   var prefix = "child_value_eur_";
+   var all = document.getElementsByName("reductionValue");
+@@ -709,21 +712,29 @@ function getFamilyBenefitCutBoxes() {
+     var id = all[i].id;
+     if (id.indexOf(prefix) !== 0) continue;
+     var optName = byId("ubi_cost_cut_opt_values___opt_name_ro_" + id.slice(prefix.length));
+-    if (optName !== null && FAMILY_BENEFIT_CUT_OPT_NAMES.indexOf(Number(optName.innerHTML.replace(/<[^>]*>/g, "").trim())) !== -1) {
++    if (optName !== null && optNames.indexOf(Number(optName.innerHTML.replace(/<[^>]*>/g, "").trim())) !== -1) {
+       boxes.push(all[i]);
+     }
+   }
+   return boxes;
+ }
+ 
+-function isLargeFamilyBenefitKept() {
+-  var boxes = getFamilyBenefitCutBoxes();
++function areCutBoxesUnchecked(boxes) {
+   if (boxes.length === 0) return false;
+   return boxes.every(function (box) {
+     return box.checked !== true;
+   });
+ }
+ 
++function isLargeFamilyBenefitKept() {
++  return areCutBoxesUnchecked(getFamilyBenefitCutBoxes(FAMILY_BENEFIT_CUT_OPT_NAMES));
++}
++
++// Lapsetoetus (mitte suurperetoetus) säilib kodanikupalga korral, kui lapsetoetuste kärbe (opt_name_ro 1 või 17) pole märgitud
++function isChildAllowanceKept() {
++  return areCutBoxesUnchecked(getFamilyBenefitCutBoxes(CHILD_ALLOWANCE_CUT_OPT_NAMES));
++}
++
+ /*
+   Aastane brutovajadus (grossNeed).
+   Eraldi lapse summa korral: (täiskasvanud + pensionärid) * põhisumma + lapsed * lapse summa.
+@@ -1497,7 +1508,7 @@ function calcPercentages(c) {
+  *      - eurod * täiskasvanute arv (1 või 2; mõlemal sama tulu)
+  *      - Netotulu kokku, senise korra järgi: + lastetoetus ja suurpere toetus (CHILD_BENEFITS)
+  *      - Netotulu kokku, kodanikupalgaga: + laste kodanikupalk (laste arv * lapse summa) ja säilinud
+- *        suurperetoetus (kui suurperetoetuse kärbe pole märgitud, vt isLargeFamilyBenefitKept)
++ *        suurperetoetus ja lapsetoetus (kui vastav kärbe pole märgitud, vt isLargeFamilyBenefitKept, isChildAllowanceKept)
+  *      - "Riigilt tagasi" ja "Tegelik (neto) maksukoormus" ridadel samad lisandused
+  *    Üks täiskasvanu ja 0 last (vaikimisi): tabelit ei muudeta.
+  *    Diagrammid jäävad ühe täiskasvanu kohta (nende väärtused salvestab calcChartValues).
+@@ -1572,7 +1583,7 @@ function readHousehold(c) {
+     childUbiEach: 0, // kodanikupalk ühele lapsele kuus
+     childUbi: 0, // laste kodanikupalk kuus kokku
+     keepsOldBenefits: false, // lapsed pole sihtrühmas: senine perehüvitiste süsteem jätkub (lapsetoetus + suurperetoetus)
+-    allowanceKept: 0, // kodanikupalga korra korral säilinud lapsetoetus kuus (ainult kui keepsOldBenefits)
++    allowanceKept: 0, // kodanikupalga korra korral säilinud lapsetoetus kuus (kui keepsOldBenefits või lapsetoetuste kärbe pole märgitud, vt isChildAllowanceKept)
+     largeKept: 0, // kodanikupalga korra korral säilinud suurperetoetus kuus (vt isLargeFamilyBenefitKept)
+     ubiExtra: 0, // laste kodanikupalk + säilinud perehüvitised: riigilt laekuv raha lisaks täiskasvanute kodanikupalgale
+   };
+@@ -1588,10 +1599,11 @@ function readHousehold(c) {
+     /*
+       Lapsed pole sihtrühmas: nende senised perehüvitised on kärpekohtadena välja lülitatud (toggleCostReducers),
+       seega neid ei kärbita ja kodanikupalga korral jätkub laste osas senine süsteem: lapsetoetus ja suurperetoetus
+-      säilivad täies mahus. Muidu säilib suurperetoetus ainult siis, kui suurperetoetuse kärbe pole märgitud.
++      säilivad täies mahus. Muidu säilib suurperetoetus ainult siis, kui suurperetoetuse kärbe (opt_name_ro 1 või 16)
++      ja lapsetoetus ainult siis, kui lapsetoetuste kärbe (opt_name_ro 1 või 17) pole märgitud.
+     */
+     hh.keepsOldBenefits = !hh.childUbiOn;
+-    hh.allowanceKept = hh.keepsOldBenefits ? hh.allowance : 0;
++    hh.allowanceKept = hh.allowance > 0 && (hh.keepsOldBenefits || isChildAllowanceKept()) ? hh.allowance : 0;
+     hh.largeKept = hh.largeFamily > 0 && (hh.keepsOldBenefits || isLargeFamilyBenefitKept()) ? hh.largeFamily : 0;
+     hh.alimonyKept = hh.keepsOldBenefits ? hh.alimony : 0;
+     hh.ubiExtra = hh.childUbi + hh.allowanceKept + hh.largeKept + hh.alimonyKept;
+@@ -1642,6 +1654,7 @@ function describeHousehold(hh) {
+     text += ")";
+     if (hh.childUbiOn) {
+       text += "; kodanikupalgaga " + hh.children + " × " + formatEur(hh.childUbiEach) + " = " + formatEur(hh.childUbi) + " €";
++      if (hh.allowanceKept > 0) text += ", lisaks säilib lapsetoetus " + formatEur(hh.allowanceKept) + " €";
+       if (hh.largeKept > 0) text += ", lisaks säilib suurperetoetus " + formatEur(hh.largeKept) + " €";
+       if (hh.alimony > 0) text += ", elatisabi selles mudelis ei lisandu";
+     } else {
+@@ -2051,9 +2064,10 @@ function chartStageHtml(prefix, svg, labels, width, height) {
+     l7: { label: "Lasterikka pere toetus (7+ last)", color: "#5B4580", dark: true },
+     kid: { label: "Laps", color: "#A9D7E2", dark: false },
+     ali: { label: "Elatisabi (max.)", color: "#E3B7A0", dark: false },
++    alw: { label: "Lapsetoetus (säilib)", color: "#7FBCCB", dark: false },
+   };
+   // Legendi ja lõikude järjekord
+-  var SEGMENT_ORDER = ["gross", "social", "uiEr", "emp", "uiEe", "pens", "coh", "tax", "flat", "par", "l36", "l7", "kid", "ali"];
++  var SEGMENT_ORDER = ["gross", "social", "uiEr", "emp", "uiEe", "pens", "coh", "tax", "flat", "par", "l36", "l7", "kid", "alw", "ali"];
+   var HATCH_CSS = "repeating-linear-gradient(45deg,#FFC000 0 3px,#8CA3B8 3px 6px)";
+ 
+   // Joonise mõõdud (viewBox-i ühikutes). Lai paigutus (>= 500 px) ja kitsas paigutus (telefon, külgveerg):
+@@ -2243,8 +2257,14 @@ function chartStageHtml(prefix, svg, labels, width, height) {
+     }
+     if (hh.keepsOldBenefits) {
+       desc.note = "Lapsed ei kuulu selles mudelis kodanikupalga sihtrühma, seega säilib neile senine perehüvitiste süsteem (lapsetoetus ja suurperetoetus" + (hh.alimonyKept > 0 ? ", elatisabi" : "") + ").";
+-    } else if (hh.largeKept > 0) {
+-      desc.note += (desc.note ? " " : "") + "Lasterikka pere toetus säilib kodanikupalgaga (lasterikka pere toetuse kärbe pole märgitud).";
++    } else if (hh.allowanceKept > 0 || hh.largeKept > 0) {
++      desc.note +=
++        (desc.note ? " " : "") +
++        (hh.allowanceKept > 0 && hh.largeKept > 0
++          ? "Lapsetoetus ja lasterikka pere toetus säilivad kodanikupalgaga (nende kärbe pole märgitud)."
++          : hh.allowanceKept > 0
++          ? "Lapsetoetus säilib kodanikupalgaga (lapsetoetuste kärbe pole märgitud)."
++          : "Lasterikka pere toetus säilib kodanikupalgaga (lasterikka pere toetuse kärbe pole märgitud).");
+     }
+     if (hh.alimony > 0) {
+       desc.note += (desc.note ? " " : "") + "Senise korra tulbas on lastele arvestatud ka maksimaalne elatisabi (" + hh.children + "\u00a0×\u00a0" + eurText(hh.alimony / hh.children) + ").";
+@@ -2293,6 +2313,7 @@ function chartStageHtml(prefix, svg, labels, width, height) {
+     if (hh.largeKept > 0) addSeg(netUbi, hh.children >= 7 ? "l7" : "l36", hh.largeKept);
+     if (hh.childUbiOn) {
+       for (var i = 0; i < hh.children; i++) addSeg(netUbi, "kid", hh.childUbiEach);
++      addSeg(netUbi, "alw", hh.allowanceKept);
+     } else if (hh.keepsOldBenefits) {
+       // lapsed pole sihtrühmas: iga lapse senine lapsetoetus säilib (nagu senise korra tulbas)
+       childAllowanceList(c.year, hh.children).forEach(function (v) {
+@@ -2944,7 +2965,7 @@ function chartStageHtml(prefix, svg, labels, width, height) {
+  *     - kodanikupalk täiskasvanule (0, kui täiskasvanud pole sihtrühmas) ja lapsele (eraldi summa või põhisumma),
+  *     - lapsed pole sihtrühmas: kõik senised laste toetused jäävad mõlemas süsteemis samaks,
+  *     - lapsed on sihtrühmas: lapse kodanikupalk asendab lapsetoetuse, üksikvanema lapse toetuse ja elatisabi;
+- *       suurperetoetus säilib ainult siis, kui suurperetoetuse kärbe pole märgitud (isLargeFamilyBenefitKept).
++ *       suurperetoetus ja lapsetoetus säilivad ainult siis, kui vastav kärbe pole märgitud (isLargeFamilyBenefitKept, isChildAllowanceKept).
+  *   Maksumäärad tulevad päisest (#addedTax, #newFlatTax) ehk järgivad kodanikupalga summat, sihtrühmi ja kärpeid.
+  *
+  *   Seos arvutusega: wageCalc() kutsub renderThresholdChart(c) pärast applyHousehold()-i. See ainult loeb c-d ja
+@@ -3102,6 +3123,7 @@ var MAINTENANCE_SUPPORT_MAX = {
+       childUbiEach: Number(getChildUbiMonthly(c.ubiPerMonth)) || 0,
+       childSeparate: isChildUbiSeparate(),
+       largeKept: isLargeFamilyBenefitKept(),
++      allowanceKept: isChildAllowanceKept(),
+       hhAdults: c.hh.adults,
+       hhChildren: c.hh.children,
+       wage: gross / (c.nper || 1), // kalkulaatori senise korra brutopalk kuus ühe täiskasvanu kohta
+@@ -3184,7 +3206,7 @@ var MAINTENANCE_SUPPORT_MAX = {
+     var times = t.alimonyTimes || (t.alimonyOption && s.alimony ? 1 : 0);
+     var alimony = n * times * (MAINTENANCE_SUPPORT_MAX[p.year] || 0);
+     var current = b.total + singleParent + alimony;
+-    var ubi = p.childUbiOn ? n * p.childUbiEach + (p.largeKept ? b.largeFamily : 0) : current;
++    var ubi = p.childUbiOn ? n * p.childUbiEach + (p.allowanceKept ? b.allowance : 0) + (p.largeKept ? b.largeFamily : 0) : current;
+     return { current: current, ubi: ubi, singleParent: singleParent, alimony: alimony };
+   }
+ 
+@@ -3290,12 +3312,12 @@ var MAINTENANCE_SUPPORT_MAX = {
+     if (n > 0 && p.childUbiOn) {
+       var b = getChildBenefits(p.year, n);
+       items.push({ label: "laste kodanikupalk (" + n + " × " + plainAmount(p.childUbiEach) + " €)", v: n * p.childUbiEach });
+-      items.push({ label: "lapsetoetus kaob", v: -b.allowance });
++      if (!p.allowanceKept) items.push({ label: "lapsetoetus kaob", v: -b.allowance });
+       if (b.largeFamily > 0 && !p.largeKept) items.push({ label: "lasterikka pere toetus kaob", v: -b.largeFamily });
+       if (kids.singleParent > 0) items.push({ label: "üksikvanema lapse toetus kaob", v: -kids.singleParent });
+       if (kids.alimony > 0) items.push({ label: "elatisabi kaob", v: -kids.alimony });
+       // Esimese lapse näide: kui palju lapse kodanikupalk senisele lisab
+-      var first = getChildBenefits(p.year, 1).allowance;
++      var first = p.allowanceKept ? 0 : getChildBenefits(p.year, 1).allowance;
+       var sp = t.singleParent ? SINGLE_PARENT_BENEFIT[p.year] || 0 : 0;
+       var al = n > 0 ? kids.alimony / n : 0;
+       perChild = { ubi: p.childUbiEach, allowance: first, singleParent: sp, alimony: al, gain: p.childUbiEach - first - sp - al };
+@@ -3763,7 +3785,8 @@ var MAINTENANCE_SUPPORT_MAX = {
+       parts.push("Lapsed pole kodanikupalga sihtrühmas: laste perehüvitised jäävad mõlemas süsteemis samaks, vahe tuleb ainult täiskasvanute kodanikupalgast ja maksudest.");
+     } else {
+       parts.push(
+-        "Kodanikupalga korral asendab lapse kodanikupalk lapsetoetuse, üksikvanema lapse toetuse ja elatisabi; lasterikka pere toetus " +
++        "Kodanikupalga korral asendab lapse kodanikupalk " + (p.allowanceKept ? "" : "lapsetoetuse, ") + "üksikvanema lapse toetuse ja elatisabi; " +
++          (p.allowanceKept ? "lapsetoetus säilib (lapsetoetuste kärbe pole märgitud), " : "") + "lasterikka pere toetus " +
+           (p.largeKept ? "säilib (lasterikka pere toetuse kärbe pole märgitud)." : "kaob (lasterikka pere toetuse kärbe on märgitud).")
+       );
+     }
+@@ -3801,12 +3824,15 @@ var MAINTENANCE_SUPPORT_MAX = {
+ 
+     var pc = e.perChild;
+     if (pc !== null) {
+-      var lost = [plainAmount(pc.allowance) + " € lapsetoetust"];
++      var lost = pc.allowance > 0 ? [plainAmount(pc.allowance) + " € lapsetoetust"] : [];
+       if (pc.singleParent > 0) lost.push(plainAmount(pc.singleParent) + " € üksikvanema lapse toetust");
+       if (pc.alimony > 0) lost.push(plainAmount(pc.alimony) + " € elatisabi");
+       var lostSum = pc.allowance + pc.singleParent + pc.alimony;
+-      var t = "Esimese lapse kohta saab leibkond praegu " + lost.join(" ja ") + (lost.length > 1 ? " (kokku " + plainAmount(lostSum) + " €)" : "") +
+-        ". Lapse kodanikupalk " + plainAmount(pc.ubi) + " € lisab sellele " + eurSigned(pc.gain) + " kuus.";
++      var t =
++        lost.length === 0
++          ? "Lapsetoetus säilib kodanikupalgaga, seega lapse kodanikupalk " + plainAmount(pc.ubi) + " € lisandub senisele laste rahale tervenisti (" + eurSigned(pc.gain) + " kuus)."
++          : "Esimese lapse kohta saab leibkond praegu " + lost.join(" ja ") + (lost.length > 1 ? " (kokku " + plainAmount(lostSum) + " €)" : "") +
++            ". Lapse kodanikupalk " + plainAmount(pc.ubi) + " € lisab sellele " + eurSigned(pc.gain) + " kuus.";
+       if (pc.gain < 0.25 * pc.ubi) {
+         t += " Lapse kodanikupalk asendab peamiselt senist laste raha, seega tuleb leibkonna rahaline võit peaaegu ainult " +
+           (e.t.adults === 2 ? "kahe täiskasvanu" : "täiskasvanu") + " kodanikupalgast.";
+diff --git a/moodulid/kalkulaator-uus.phtml b/moodulid/kalkulaator-uus.phtml
+index 291c922..9eb2773 100644
+--- a/moodulid/kalkulaator-uus.phtml
++++ b/moodulid/kalkulaator-uus.phtml
+@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
+       </noscript>
+ 
+ 
+-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261214"></script>
++      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261215"></script>
+ 
+       <script>checkPeople();</script>
+ 
+diff --git a/moodulid/osad/01-top.phtml b/moodulid/osad/01-top.phtml
+index 35aea58..e4e8998 100644
+--- a/moodulid/osad/01-top.phtml
++++ b/moodulid/osad/01-top.phtml
+@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
+       </noscript>
+ 
+ 
+-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261214"></script>
++      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261215"></script>
+ 
+       <script>checkPeople();</script>
+ 

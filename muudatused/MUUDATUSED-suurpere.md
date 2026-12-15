@@ -105,3 +105,30 @@ Kood: `FAMILY_BENEFIT_CUT_OPT_NAME = 1` asendati loendiga `FAMILY_BENEFIT_CUT_OP
 **Test** (`kalkulaator/test/piir.js`, jsdom, Fabriku read simuleeritud): kärperida puudub → ei säili; 1 või 16 märkimata → säilib; märgitud → ei säili; ainult 17 → ei säili; 17 märkimata ja 16 märgitud → ei säili; 17 märgitud ja 16 märkimata → säilib; muu `opt_name_ro` ei loe; 3 lapsega tabelis kasvab kodanikupalga neto, kui 16 pole kärbitud, ja jääb samaks, kui on kärbitud. Kõik varasemad kontrollid läbivad.
 
 **Märkus:** lapsetoetused ise (rida 17) asendab lapse kodanikupalk endiselt alati, kui lapsed on sihtrühmas; rea 17 märkimata jätmine praegu lapsetoetust ei säilita. Kui see peaks nii olema (analoogselt suurperetoetusega), tuleb see eraldi otsustada.
+
+---
+
+# Lapsetoetus säilib, kui lapsetoetuste kärbe pole märgitud (haru `lapsetoetus-sailib`)
+
+Eelmise lõigu lõpus oli lahtine küsimus: kas rea 17 kärpimata jätmine peaks lapsetoetuse alles hoidma nagu suurperetoetuse. Jaanus otsustas: **jah.**
+
+**Reegel** (`isChildAllowanceKept()`, `CHILD_ALLOWANCE_CUT_OPT_NAMES = [1, 17]`): lapsetoetus säilib kodanikupalga korral, kui rida, mille `opt_name_ro` on **1 või 17**, ei kuulu kärpimisele (kõik sellised read kärpimata). Suurperetoetuse reegel on endine (read **1 või 16**).
+
+| Kärperida | Lapsetoetus | Suurperetoetus |
+|---|---|---|
+| 1 kärpimata | säilib | säilib |
+| 17 kärpimata | säilib | ei mõjuta |
+| 16 kärpimata | ei mõjuta | säilib |
+| kärbitud | asendab lapse kodanikupalk | sõltub reast 1/16 |
+
+**Tähelepanu:** rida 1 ("lapsetoetused + suurperetoetused koos") hoiab nüüd kärpimata jättes alles ka lapsetoetuse. Varem hoidis see ainult suurperetoetust. Kui lapsetoetus peaks rea 1 puhul endiselt kaduma, tuleb `1` loendist `CHILD_ALLOWANCE_CUT_OPT_NAMES` eemaldada.
+
+Mõju:
+- `readHousehold`: `hh.allowanceKept` (ka siis, kui lapsed on sihtrühmas); `ubiExtra` sisaldab seda, seega tabel, lause ja diagramm.
+- Diagramm: kodanikupalga tulbas uus lõik "Lapsetoetus (säilib)" (`alw`); märkus ja tabeli märkus ütlevad, mis säilib.
+- Piiri/võrdlusjoonis (`childMoney`, `p.allowanceKept`): lapse kodanikupalgale lisandub säilinud lapsetoetus; lahtikirjutuses ei ole "lapsetoetus kaob", esimese lapse näide ja selgitus arvestavad seda. Üksikvanema lapse toetus ja elatisabi kaovad endiselt.
+- Kui lapsed pole sihtrühmas, säilivad kõik laste perehüvitised nagu varem.
+
+JS-i viide `?v=20261215`.
+
+**Test** (`kalkulaator/test/piir.js`, Fabriku read simuleeritud): 17 kärpimata → neto + lapsetoetus (suurpere mitte), piir kattub tabeliga; 17 kärbitud ja 16 kärpimata → neto + suurperetoetus; 1 kärpimata → mõlemad; read eemaldatud → algne; legend, märkus ja piiri selgituse tekst; `NaN` puudub. Varasemad kontrollid (144 leibkonda, 60 võrdlust, elatisabi) läbivad.
