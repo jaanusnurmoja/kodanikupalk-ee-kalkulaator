@@ -21,7 +21,7 @@
  *      tegelik valik on mooduli (3) nuppudel name="taxscenario"; kutsutakse wageCalc()-ist)
  *  13. Täiendavate kärbete kerimisväli diagrammi all (nooled muudavad Fabriku välja #all_value_eur_custom
  *      100 mln € sammuga; näit loetakse väljalt; kutsutakse wageCalc()-ist)
- *  14. Võitjate ja kaotajate piir: brutopalk, millest allpool leibkond kodanikupalgaga võidab, leibkonnatüübi
+ *  14. Brutopalga maksimumid, mis toovad netovõidu (piiri diagramm): brutopalk, millest allpool leibkond kodanikupalgaga võidab, leibkonnatüübi
  *      ja laste arvu järgi (moodul "KalkulaatorV3M (piir)"; kutsutakse wageCalc()-ist)
  *  15. Tulemuse vahekaardid: tulemuste tabel ja piiri diagramm ühel alal (moodul "KalkulaatorV3-vahekaardid")
  *
@@ -1740,7 +1740,7 @@ function wageCalc() {
   syncTaxScenarioButtons();
   // Täiendavate kärbete kerimisväli näitab Fabriku välja #all_value_eur_custom praegust väärtust. Vt 13. osa.
   syncCutStepper();
-  // Võitjate ja kaotajate piiri diagramm (moodul "KalkulaatorV3M (piir)"); ainult loeb c-d. Vt 14. osa.
+  // Brutopalga maksimumide ("piiri") diagramm (moodul "KalkulaatorV3M (piir)"); ainult loeb c-d. Vt 14. osa.
   renderThresholdChart(c);
 }
 
