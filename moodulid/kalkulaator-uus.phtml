@@ -74,7 +74,7 @@ if ($fabv != 'details') { ?>
       </noscript>
 
 
-      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261215"></script>
+      <script src="/media/calculator/ubiTaxCalcCompare.js?v=20261217"></script>
 
       <script>checkPeople();</script>
 
@@ -1077,7 +1077,7 @@ if ($fabv == 'details')
 {
   ?>
 
-<!-- Siin algab moodul: võitjate ja kaotajate piir (JS: ubiTaxCalcCompare.js, 14. osa).
+<!-- Siin algab moodul: brutopalga maksimumid, mis toovad netovõidu (JS: ubiTaxCalcCompare.js, 14. osa).
      Mõeldud näitamiseks vahekaartide mooduli (KalkulaatorV3-vahekaardid) teisel vahekaardil; töötab ka üksi. -->
 
 <style>
@@ -1149,7 +1149,7 @@ if ($fabv == 'details')
 </style>
 
 <div class="result-container threshold-chart-module" id="threshold-chart-module">
-  <h2 class="toc1 toc-result">Võitjate ja kaotajate piir <a href="javascript:void();"><span id="help-tc-title" class="handcursor" style="display: inline" onclick="this.querySelectorAll('img, button').forEach(el => el.classList.toggle('d-none'));document.getElementById('tc-comment').classList.toggle('d-none')">
+  <h2 class="toc1 toc-result">Brutopalga maksimumid, mis toovad netovõidu <a href="javascript:void();"><span id="help-tc-title" class="handcursor" style="display: inline" onclick="this.querySelectorAll('img, button').forEach(el => el.classList.toggle('d-none'));document.getElementById('tc-comment').classList.toggle('d-none')">
     <img src="/images/help24.png" class="help">
     <button type="button" class="btn-close d-none" style="filter: invert(27%) sepia(91%) saturate(2352%) hue-rotate(346deg) brightness(94%) contrast(97%);height: auto;vertical-align: middle;"></button>
   </span></a>
@@ -1265,7 +1265,7 @@ if ($fabv == 'details')
 <div class="result-tabs" id="result-tabs">
   <div class="result-tabs-nav" role="tablist" aria-label="Tulemuse vaated">
     <button type="button" class="result-tab active" role="tab" id="result-tab-tabel" aria-controls="result-pane-tabel" aria-selected="true" data-result-tab="tabel">Tulemuste tabel</button>
-    <button type="button" class="result-tab" role="tab" id="result-tab-piir" aria-controls="result-pane-piir" aria-selected="false" tabindex="-1" data-result-tab="piir">Võitjate ja kaotajate piir</button>
+    <button type="button" class="result-tab" role="tab" id="result-tab-piir" aria-controls="result-pane-piir" aria-selected="false" tabindex="-1" data-result-tab="piir">Brutopalga maksimumid, mis toovad netovõidu</button>
   </div>
   <div class="result-tabs-pane" id="result-pane-tabel" role="tabpanel" aria-labelledby="result-tab-tabel" data-module="KalkulaatorV3M (3)" data-fallback="household-note"></div>
   <div class="result-tabs-pane" id="result-pane-piir" role="tabpanel" aria-labelledby="result-tab-piir" data-module="KalkulaatorV3M (piir)" data-fallback="threshold-chart-module" hidden></div>

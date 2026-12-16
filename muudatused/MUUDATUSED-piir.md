@@ -251,3 +251,11 @@ JS-i viide `?v=20261212`.
 **Test** (`kalkulaator/test/piir.js`, jsdom): märkeruudu nähtavus (0 last / 2 täiskasvanut / 1 + lapsed); tabeli senise korra neto kasvab `lapsi × max`; kodanikupalga neto ei muutu; märkuse ja diagrammi tekstid; mõlemasuunaline sünkroon; **piir (`thresholdFor`) ilma valiku ülekirjutuseta kattub kalkulaatori tabeli netovõrdsusega** (2026, 2024, 2023; 1–3 last; suurim vahe 0,000 €); lapsed sihtrühmast väljas: elatisabi ei muuda vahet; võrdlusrežiimi selgituses on märge. Uuendatud ka vana sildiregex pärast Jaanuse sõnastusmuudatust ("saab kehtivas süsteemis maksimaalset elatisabi").
 
 **Küsimus Jaanusele:** mooduli pealkiri ja vahekaardi nimi on endiselt "Võitjate ja kaotajate piir". Kas nimetada ümber, nt "Netotulu võidu piir"?
+
+---
+
+# Mooduli pealkiri ja vahekaardi nimi (haru `piir-pealkiri`)
+
+Vana pealkiri "Võitjate ja kaotajate piir" asendati Jaanuse valitud pealkirjaga **"Brutopalga maksimumid, mis toovad netovõidu"**. Sama tekst on nii mooduli pealkirjas (`05-piir.phtml`, `h2`) kui ka vahekaardi nimes (`06-vahekaardid.phtml`); vahekaart võib kitsal ekraanil murduda kahele reale (nupp on `flex-wrap`-ris). Uuendatud on ka `moodulid/README.md` ja JS-i kommentaarid (14. osa, `wageCalc`). Muud tekstid ei ole muutunud (nähtavates tekstides "võitja/kaotaja" nagu varem puudub).
+
+JS-i viide `?v=20261217`. Test (`kalkulaator/test/piir.js`) läbib. Kontrollitud Chromiumis laiustel 820 ja 390 px: vahekaardi nimi ja pealkiri mahuvad (390 px juures pealkiri kahel real, vahekaart ühel).
